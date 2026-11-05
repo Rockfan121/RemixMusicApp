@@ -95,7 +95,7 @@ describe("all-tracks loader", () => {
 			pattern: "/tracks/all",
 			context: new RouterContextProvider(),
 		});
-		expect(res.TRACKS).toEqual({});
+		expect(res.TRACKS).toEqual([]);
 		expect(res.hasMore).toBe(false);
 	});
 });

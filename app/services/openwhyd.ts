@@ -77,8 +77,9 @@ export function userStreamPlaylist(
 
 // ---------------------------------------------------------------------------
 // Typed fetch wrappers
-// Each function fetches from the Openwhyd API, checks the HTTP status, and
-// returns a typed result. They throw on non-200 responses.
+// Feed routes throw for unavailable global feeds so their loaders can show their
+// existing fallback. User and playlist lookups return null for unavailable or
+// malformed upstream data so route loaders can render an empty/not-found state.
 // ---------------------------------------------------------------------------
 
 type UserInfo = {
@@ -134,15 +135,16 @@ export async function fetchAllPlaylist(afterId?: string): Promise<{
 
 /**
  * Fetches a specific user playlist by userId + playlistId.
- * Throws an error if the playlist is inaccessible (non-200 or redirect response).
+ * Returns null if the playlist is inaccessible or Openwhyd returns its
+ * non-JSON unavailable-playlist response.
  */
 export async function fetchUserPlaylist(
 	userId: string | undefined,
 	playlistId: string | undefined,
 	afterId?: string,
-): Promise<{ tracks: Track[]; hasMore: boolean }> {
+): Promise<{ tracks: Track[]; hasMore: boolean } | null> {
 	const res = await fetch(userPlaylist(userId, playlistId, afterId));
-	if (!res.ok) throwErrorMessage("fetchUserPlaylist", res);
+	if (!res.ok) return null;
 	// Openwhyd responds with a non-JSON redirect page when a playlist is
 	// unavailable, rather than a 404 status.
 	const text = await res.text();
@@ -150,7 +152,7 @@ export async function fetchUserPlaylist(
 	try {
 		tracks = JSON.parse(text) as Track[];
 	} catch {
-		throw new Error(`fetchUserPlaylist: JSON parsing has failed, ${res.url}`);
+		return null;
 	}
 	return {
 		tracks,
@@ -160,33 +162,33 @@ export async function fetchUserPlaylist(
 
 /**
  * Fetches the /api/playlist/:userId_:playlistId metadata endpoint.
- * Throws an error when the playlist does not exist (non-200).
+ * Returns null when the playlist does not exist or is unavailable.
  */
 export async function fetchApiPlaylist(
 	userId: string | undefined,
 	playlistId: string | undefined,
-): Promise<ApiPlaylist[]> {
+): Promise<ApiPlaylist[] | null> {
 	const res = await fetch(apiPlaylist(userId, playlistId));
-	if (!res.ok) throwErrorMessage("fetchApiPlaylist", res);
+	if (!res.ok) return null;
 	return (await res.json()) as ApiPlaylist[];
 }
 
 /**
  * Fetches user info from /api/user/:userId.
- * Throws an error when the user does not exist (non-200).
+ * Returns null when the user does not exist or is unavailable.
  */
 export async function fetchUserInfo(
 	userId: string | undefined,
-): Promise<UserInfo> {
+): Promise<UserInfo | null> {
 	const res = await fetch(apiUser(userId));
-	if (!res.ok) throwErrorMessage("fetchUserInfo", res);
+	if (!res.ok) return null;
 	return (await res.json()) as UserInfo;
 }
 
 /**
  * Fetches one of the three user special playlists (all / likes / stream).
  * Constructs and returns the typed `ApiPlaylist` descriptor together with tracks.
- * Throws an error if fetchUserInfo fails.
+ * Returns null when the user is unavailable.
  */
 export async function fetchUserSpecialPlaylist(
 	userId: string | undefined,
@@ -196,8 +198,9 @@ export async function fetchUserSpecialPlaylist(
 	playlistInfo: ApiPlaylist;
 	tracks: Track[];
 	hasMore: boolean;
-}> {
+} | null> {
 	const userInfo = await fetchUserInfo(userId);
+	if (!userInfo) return null;
 
 	let tracksRes: Response;
 	let playlistIdConst: string;
@@ -210,7 +213,7 @@ export async function fetchUserSpecialPlaylist(
 		playlistIdConst = PlaylistsIDs.UserAll;
 		playlistName = PlaylistsNames.UserAll;
 		nbTracks = userInfo.nbPosts;
-		hasMoreLimit = MAX_FETCHED_ITEMS;
+		hasMoreLimit = MAX_FETCHED_ITEMS - 1;
 	} else if (type === "likes") {
 		tracksRes = await fetch(userLikesPlaylist(userId, afterId));
 		playlistIdConst = PlaylistsIDs.UserLikes;
@@ -248,12 +251,12 @@ export async function fetchUserSpecialPlaylist(
 
 /**
  * Fetches the list of user playlists.
- * Throws an error when the user does not exist (non-200).
+ * Returns null when the user does not exist or is unavailable.
  */
 export async function fetchUserListOfPlaylists(
 	userId: string | undefined,
-): Promise<UserPlaylist[]> {
+): Promise<UserPlaylist[] | null> {
 	const res = await fetch(userListOfPlaylists(userId));
-	if (!res.ok) throwErrorMessage("fetchUserListOfPlaylists", res);
+	if (!res.ok) return null;
 	return (await res.json()) as UserPlaylist[];
 }

@@ -334,7 +334,7 @@ describe("fetchUserPlaylist", () => {
 			),
 		);
 		const result = await fetchUserPlaylist("abc123", "5");
-		expect(result).rejects.toThrow();
+		expect(result).toBeNull();
 	});
 });
 
@@ -367,7 +367,7 @@ describe("fetchApiPlaylist", () => {
 			),
 		);
 		const result = await fetchApiPlaylist("abc123", "5");
-		expect(result).rejects.toThrow();
+		expect(result).toBeNull();
 	});
 });
 
@@ -390,7 +390,7 @@ describe("fetchUserInfo", () => {
 			),
 		);
 		const result = await fetchUserInfo("abc123");
-		expect(result).rejects.toThrow();
+		expect(result).toBeNull();
 	});
 });
 
@@ -403,7 +403,7 @@ describe("fetchUserSpecialPlaylist", () => {
 			),
 		);
 		const result = await fetchUserSpecialPlaylist("abc123", "all");
-		expect(result).rejects.toThrow();
+		expect(result).toBeNull();
 	});
 
 	it("returns playlistInfo and tracks for type 'all'", async () => {
@@ -420,7 +420,7 @@ describe("fetchUserSpecialPlaylist", () => {
 		expect(result).toEqual({
 			playlistInfo: {
 				id: "uAll",
-				name: "uAll",
+				name: "All tracks",
 				uId: "abc123",
 				uNm: "testuser",
 				plId: "",
@@ -452,7 +452,7 @@ describe("fetchUserSpecialPlaylist", () => {
 		expect(result).toEqual({
 			playlistInfo: {
 				id: "uLikes",
-				name: "uLikes",
+				name: "Likes",
 				uId: "abc123",
 				uNm: "testuser",
 				plId: "",
@@ -476,7 +476,7 @@ describe("fetchUserSpecialPlaylist", () => {
 		expect(result).toEqual({
 			playlistInfo: {
 				id: "uStream",
-				name: "uStream",
+				name: "Stream",
 				uId: "abc123",
 				uNm: "testuser",
 				plId: "",
@@ -525,6 +525,6 @@ describe("fetchUserListOfPlaylists", () => {
 			),
 		);
 		const result = await fetchUserListOfPlaylists("abc123");
-		expect(result).rejects.toThrow();
+		expect(result).toBeNull();
 	});
 });

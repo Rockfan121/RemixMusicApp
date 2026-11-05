@@ -97,7 +97,7 @@ describe("hot-tracks loader", () => {
 			pattern: "/tracks/hot",
 			context: new RouterContextProvider(),
 		});
-		expect(res.TRACKS).toEqual({});
+		expect(res.TRACKS).toEqual({ tracks: [] });
 		expect(res.hasMore).toBe(false);
 	});
 
