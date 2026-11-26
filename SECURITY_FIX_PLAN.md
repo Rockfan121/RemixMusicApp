@@ -1,5 +1,61 @@
 # Security remediation plan
 
+## Status
+
+Last verified against `git log --oneline` (single commit `b6f4e3f`, a shallow clone; it is not a plan step). Update this table in the same commit as each step.
+
+| Step | Status | Commit | Note |
+|---|---|---|---|
+| S0 | In progress | — | Decision approved (proxy stays, fail closed); redirect verification still open, see Decisions. |
+| S1 | Not started | — | `openwhyd.ts` has no `encodeURIComponent`/`URLSearchParams` yet. |
+| S2 | Not started | — | |
+| S3 | Not started | — | `server.js` has no timeout settings. |
+| S4 | Not started | — | |
+| S5 | Not started | — | Dockerfile still uses `npm install --include=dev`; no `.github/dependabot.yml`. Dependabot approved. |
+| S6 | Not started | — | Depends on S1. |
+| S7 | Blocked | — | Needs S2, S8 and the `redirect: "error"` approach (see Decisions). |
+| S8 | Not started | — | Depends on S1. |
+| S9 | Not started | — | Must be host-agnostic (`app/entry.server.tsx`). |
+| S10 | Deferred | — | Until hosting (Vercel or Render) is chosen. |
+| S11 | Not started | — | Depends on S4, S6, S7. |
+| S12 | Not started | — | Depends on S5. |
+| S13 | Skipped | — | Any host may serve MP3s. |
+
+## Execution rules
+
+All later sessions follow these rules.
+
+1. Runtime is Node >=24.21.0. Run `node -v` first; if lower, switch (nvm/fnm/volta) or stop and tell the owner.
+2. One plan step = one commit, made only after `npm run lint`, `npm run typecheck` and `npm run test` all pass (intended baseline: 167/167 tests pass; the known React `act()` warnings are ignored). See Baseline for the current environment deviation.
+3. Tests follow Arrange-Act-Assert and include hostile/negative cases for every validation.
+4. Never change application logic or visible behaviour beyond what the step specifies. Stop and ask ONLY if (a) a step needs a behaviour change not already approved in this plan, (b) a new dependency is needed, or (c) a check fails for a reason unrelated to the step.
+5. After each step, update the Status table and commit it together with the step. Commit work-in-progress before long operations so a new session can resume from the table.
+6. Keep token usage low: read only the plan sections for the current step and the report findings it references; trim command output (`| tail -n 40`); do not re-read files already read.
+7. Final chat reply: max 15 lines (what changed, check results, what is next).
+
+## Decisions
+
+- **Bandcamp proxy stays:** strict allowlist plus `redirect: "error"` (fail closed). Validated manual redirects are added only if real Bandcamp tracks demonstrably need redirects. Affects S0, S7.
+- **Hosting undecided (Vercel or Render):** S10 rate limiting and proxy-dependent items (`trust proxy`, HSTS) are DEFERRED until hosting is chosen. Security headers/CSP must be implemented host-agnostically in `app/entry.server.tsx`, not only in `server.js`. Affects S9, S10.
+- **Raw media URL host allowlisting (S13) is SKIPPED:** Openwhyd tracks may point to MP3s on any website, so a host allowlist would break intended playback. The CSP in S9 therefore keeps `media-src` and `img-src` permissive for `https:`; narrowing them would block legitimate audio and cover art. Affects S9, S13.
+- **Dependabot approved (S5):** weekly schedule, grouped minor/patch updates, limited open PRs.
+
+## Baseline
+
+Recorded on Node v26.13.0 (satisfies >=24.21.0), npm 11.20.0, after `npm ci`.
+
+| Check | Result |
+|---|---|
+| `npm ci` | OK. Install scripts for e.g. `msw` not run (npm warning). |
+| `npm run lint` | Pass (94 files). |
+| `npm run typecheck` | Pass (only a `vite-tsconfig-paths` plugin notice). |
+| `npm run test` | **FAIL: 10 failed / 157 passed (167)**; not the expected 167/167. |
+| `npm audit --omit=dev` | 6 vulnerabilities (3 moderate, 3 high); `vite` (server.fs bypasses/cross-origin script execution) and `launch-editor` advisories; `npm audit fix` available. Contradicts the "zero production vulnerabilities" goal. |
+
+Test failures: `app/helpers/recent-playlists.test.ts` (9) and `app/root.test.tsx` (1), all `TypeError: Cannot read properties of undefined (reading 'clear')`. Cause: Node 26 exposes an experimental global `localStorage` that is unavailable without `--localstorage-file`, shadowing the jsdom one. Unrelated to any plan step (execution rule 4c): fix the test environment (e.g. pin Node 24 or stub `localStorage` in `app/test/setup.ts`) before relying on the 167/167 gate, or run steps on Node 24.x.
+
+Lockfile: `package-lock.json` was added in `b6f4e3f` (+7310 lines), the only commit in this shallow clone, so no earlier lockfile exists to diff. Every direct dependency resolves within its `package.json` range; no major bumps. Notable: `@biomejs/biome` 2.5.15 (range ^2.4.11), `vite` 8.3.2, `@react-router/*` 8.4.0, `react` 19.3.0, `tailwindcss` 4.3.3 (all within range). `bandcamp-fetch` resolves to **3.1.0**, whereas S0 cites 3.2.1 for its redirect inspection, so that finding should be re-verified against 3.1.0.
+
 ## Scope and principles
 
 This plan is based on `SECURITY_REPORT.md` and the current implementations in `server.js`, `app/services/openwhyd.ts`, `app/routes/api.bandcamp-track/route.ts`, `app/components/use-bandcamp-track.ts`, `app/helpers/media-url.ts`, `app/helpers/recent-playlists.ts`, `app/components/theme-switcher.tsx`, `app/entry.server.tsx`, their tests, and the Docker/workflow configuration.
@@ -27,6 +83,7 @@ Rank is risk reduction divided by implementation effort.
 - **Implementation scope:** S7 will accept only conventional `artist.bandcamp.com/track/slug` input, reject malformed/non-Bandcamp values before `bandcamp-fetch`, and preserve valid Bandcamp playback.
 - **Redirect verification:** Blocked during source inspection on 2026-10-20. `bandcamp-fetch` 3.2.1 invokes native `fetch()` without a redirect option, so Node's default `redirect: "follow"` can follow a Bandcamp redirect to a non-Bandcamp host. Its public `track.getInfo()` API exposes no fetch/redirect-policy override. Stop proxy implementation until the dependency is replaced, patched/upstreamed to support `redirect: "error"` or an allowlisted manual redirect policy, or a separately approved compensating control is selected.
 - **Behaviour impact:** **⚠️ BEHAVIOUR CHANGE** — malformed/non-Bandcamp URLs receive 400 rather than a lookup.
+- **Amended decision:** Fail closed with `redirect: "error"`; add validated manual redirects (each hop re-checked against the allowlist) only if real Bandcamp tracks demonstrably need redirects. Note the installed `bandcamp-fetch` is 3.1.0, not 3.2.1; re-verify the redirect finding.
 - **Dependencies:** S7 may proceed after S2 and S8. Abuse-rate-limit policy remains deferred until a hosting provider is selected.
 
 ### Deferred and skipped policy decisions
@@ -92,7 +149,7 @@ Rank is risk reduction divided by implementation effort.
 
 - **Findings:** SEC-006, SEC-009.
 - **Files:** modify `.github/workflows/code_quality.yaml:12-16`, `.github/workflows/codeql.yml:58,62,90`, `Dockerfile:2-47`; optionally create `.github/dependabot.yml`.
-- **Change:** Pin Actions to reviewed full commit SHAs with version comments and pin Biome setup to the repository’s expected Biome version rather than `latest`. Change Docker installs to `npm ci` and run the final container with a dedicated non-root user. Pin the Node 24.21.0 base image by digest only after choosing a supported image digest. Add Dependabot only if repository owners accept automated update PRs.
+- **Change:** Pin Actions to reviewed full commit SHAs with version comments and pin Biome setup to the repository’s expected Biome version rather than `latest`. Change Docker installs to `npm ci` and run the final container with a dedicated non-root user. Pin the Node 24.21.0 base image by digest only after choosing a supported image digest. Create `.github/dependabot.yml` (approved): weekly schedule, grouped minor/patch updates, limited open PRs (`open-pull-requests-limit`).
 - **Behaviour impact:** None for application behavior; image/action updates need routine maintenance.
 - **Tests:** Build the Docker image in CI/staging and verify it can write only required runtime paths. Validate workflow YAML syntax; confirm CodeQL and quality workflows still run.
 - **Manual verification:** `docker build`, run with the configured port, request `/healthcheck` and an SSR page; inspect `id` in the container.
@@ -116,6 +173,7 @@ Rank is risk reduction divided by implementation effort.
 
 - **Findings:** SEC-001, SEC-003, SEC-004, SEC-010.
 - **Files:** modify `app/routes/api.bandcamp-track/route.ts:5-47`, `app/components/use-bandcamp-track.ts:9-15`; update route/hook tests; potentially create `app/services/bandcamp-validation.ts`.
+- **Redirect policy (decided):** pass `redirect: "error"` (fail closed); manual validated redirects only if real Bandcamp tracks demonstrably need them. If `bandcamp-fetch` cannot be given this option, the step stays Blocked.
 - **Change (only after S0 approval):** Use a single parser that accepts a lower-case DNS-label artist (`[a-z0-9-]`, with no slash, dot, `@`, port, or IP literal) and a non-empty single track path segment. Build the URL from encoded components, parse it, then assert `protocol === "https:"`, no username/password/port, and hostname exactly `${artist}.bandcamp.com`. Client parsing must call the same semantic policy before generating query params. Confirm whether `bandcamp-fetch` can disable or inspect redirects; if it cannot, document the verified behavior and constrain deployment egress as a compensating control.
 - **Behaviour impact:** **⚠️ BEHAVIOUR CHANGE** — malformed/custom-domain Bandcamp URLs will not play unless explicitly supported by an approved allowlist.
 - **Tests:** Node route tests for valid slugs; `../`, `%2F`, `%252F`, slash, `@`, `artist@host`, `127.0.0.1`, IPv6, port, whitespace, empty values, query/fragment, and non-Bandcamp/custom hosts. Assert rejection occurs before `bcFetch`. Hook tests for matching accepted/rejected URLs. Add a redirect test only if the library’s fetch transport can be mocked.
@@ -137,7 +195,8 @@ Rank is risk reduction divided by implementation effort.
 ### S9 — Roll out browser security headers and CSP safely
 
 - **Findings:** SEC-002.
-- **Files:** modify `server.js:22-47`; modify `app/entry.server.tsx:11-123`, `app/root.tsx:33-54`, and `app/components/theme-switcher.tsx:34-48` for nonce propagation; create header tests.
+- **Hosting constraint:** Hosting is undecided (Vercel or Render). Implement headers/CSP host-agnostically in `app/entry.server.tsx` (response headers and nonce), not only in `server.js`. HSTS is deferred until hosting is chosen. Keep `media-src` and `img-src` permissive for `https:` (S13 skipped: any host may serve MP3s/images).
+- **Files:** modify `server.js:22-47` (optional only); modify `app/entry.server.tsx:11-123`, `app/root.tsx:33-54`, and `app/components/theme-switcher.tsx:34-48` for nonce propagation; create header tests.
 - **Change:** Start with non-CSP headers set by a small local Express middleware: `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy: camera=(), microphone=(), geolocation=()`, `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Resource-Policy: cross-origin`, and `frame-ancestors 'self'` via CSP (use `X-Frame-Options: DENY` only as a compatibility companion if required). Enable HSTS only in confirmed HTTPS production deployments.
 
   Generate one per-request nonce in Express; place it in request context/response headers so `entry.server.tsx` can place it on React Router scripts and `ThemeSwitcherScript` in `root.tsx` can use it. Do not use `'unsafe-inline'` for scripts.
@@ -168,6 +227,8 @@ Rank is risk reduction divided by implementation effort.
 ## Phase 3 — Hardening and hygiene
 
 ### S10 — Apply bounded abuse protection to the Bandcamp resource route
+
+- **Status: DEFERRED** until hosting (Vercel or Render) is chosen; do not add a limiter or `trust proxy` before then.
 
 - **Findings:** SEC-003.
 - **Files:** modify `server.js:22-47` or create `app/middleware/rate-limit.ts`; modify `app/routes/api.bandcamp-track/route.ts`; add Node/integration tests and deployment configuration documentation.
@@ -203,6 +264,8 @@ Rank is risk reduction divided by implementation effort.
 ## Phase 4 — Nice-to-have / defer
 
 ### S13 — Decide whether to constrain raw `fi`/unknown media URLs
+
+- **Status: SKIPPED.** Any host may serve MP3s; do not implement a host allowlist. Keep S9 `media-src`/`img-src` permissive for `https:`.
 
 - **Findings:** SEC-005.
 - **Files:** `app/helpers/media-url.ts:3-48`, `app/components/table/tracks-table.tsx:80-86`, `app/components/music-player.tsx:193-231`, media helper/player tests.
