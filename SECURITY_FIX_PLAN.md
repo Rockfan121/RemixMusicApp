@@ -51,12 +51,21 @@ Recorded on Node v26.13.0 (satisfies >=24.21.0), npm 11.20.0, after `npm ci`.
 | `npm ci` | OK. Install scripts for e.g. `msw` not run (npm warning). |
 | `npm run lint` | Pass (94 files). |
 | `npm run typecheck` | Pass (only a `vite-tsconfig-paths` plugin notice). |
-| `npm run test` | **FAIL: 10 failed / 157 passed (167)**; not the expected 167/167. |
-| `npm audit --omit=dev` | 6 vulnerabilities (3 moderate, 3 high); `vite` (server.fs bypasses/cross-origin script execution) and `launch-editor` advisories; `npm audit fix` available. Contradicts the "zero production vulnerabilities" goal. |
+| `npm run test` | Initially 10 failed / 157 passed on Node 26.13.0 (see A1 below). Now 167/167 on Node 24.21.0 and 26.13.0. |
+| `npm run build` | Pass on Node 24.21.0. |
+| `npm audit --omit=dev` | Initially 6 (3 moderate, 3 high). After A2 (`npm audit fix`, no `--force`): **2 moderate** (`minimatch` via `@react-router/fs-routes`), see Audit below. |
 
 Test failures: `app/helpers/recent-playlists.test.ts` (9) and `app/root.test.tsx` (1), all `TypeError: Cannot read properties of undefined (reading 'clear')`. Cause: Node 26 exposes an experimental global `localStorage` that is unavailable without `--localstorage-file`, shadowing the jsdom one. **Fixed (step A1, test-only in `app/test/setup.ts`).** Evidence: inside vitest's jsdom environment on Node 26.13.0, `typeof localStorage` and `typeof window.localStorage` are both `undefined` (`window === globalThis`; the property is Node's lazy getter), while `sessionStorage` is an object; on Node 24.21.0 both are objects. `node -p 'typeof localStorage'` prints `undefined` plus an ExperimentalWarning on Node 26. The setup file now re-exposes jsdom's `localStorage`/`sessionStorage` from `globalThis.jsdom.window`. After the fix: lint, typecheck pass and tests are 167/167 on both Node 24.21.0 and 26.13.0.
 
 Lockfile: `package-lock.json` was added in `b6f4e3f` (+7310 lines), the only commit in this shallow clone, so no earlier lockfile exists to diff. Every direct dependency resolves within its `package.json` range; no major bumps. Notable: `@biomejs/biome` 2.5.15 (range ^2.4.11), `vite` 8.3.2, `@react-router/*` 8.4.0, `react` 19.3.0, `tailwindcss` 4.3.3 (all within range). `bandcamp-fetch` resolves to **3.1.0**, whereas S0 cites 3.2.1 for its redirect inspection, so that finding should be re-verified against 3.1.0.
+
+### Audit (step A2)
+
+The advisory database changed between runs: the first run showed `vite`/`launch-editor`; the A2 run showed `vite` (6 advisories, `launch-editor` bundled), `undici` (8), `body-parser` (1), `qs` (1) and `minimatch` (1).
+
+- **Why in the production tree:** `npm audit --omit=dev` still includes `vite` because `@react-router/fs-routes` -> `@react-router/dev` -> `vite` and `vite-env-only` -> `vite`; `vite`/`launch-editor` are dev-server/build-time only, not reachable by production traffic (`server.js` runs the built bundle). `undici` is reached at runtime via `bandcamp-fetch` -> `cheerio` -> `undici` (reachable by the Bandcamp proxy); `body-parser`/`qs` via `express` (reachable); `minimatch` via `@react-router/fs-routes` (route scanning at build/dev time).
+- **Fixed in range (lockfile only, `package.json` untouched):** `vite` 8.3.2 -> 8.4.0, `undici` 7.30.0 -> 7.30.2, `body-parser` 2.3.0 -> 2.4.0, `qs` 6.16.0 -> 6.17.1, plus transitive `rolldown` 1.2.12 -> 1.3.4 (and its `@rolldown/*` bindings, `@oxc-project/types` 0.152.0 -> 0.160.0), `postcss` 8.5.28 -> 8.5.33, `nanoid` 3.3.19 -> 3.3.20; new optional `@rolldown/binding-wasm32-wasi` and `napi-windows-process-start-time`. `bandcamp-fetch` stayed at 3.1.0 before and after.
+- **Remaining:** GHSA-g3hv-75wg-m249 (`minimatch` >=7.0.0 <11.0.1, moderate, denial of service via globparts amplification) through `@react-router/fs-routes` (8.4.0 and the latest 8.5.3 both require `minimatch@^10.2.5`; the fix needs minimatch 11, a major bump outside the range). Reachability: only patterns from the repo's own route file names, at build/dev time; no user input. Recommended action: accept with review date and wait for an upstream `@react-router/fs-routes` release that allows minimatch >=11.0.1; do not add `overrides` without an owner decision.
 
 ## Scope and principles
 
