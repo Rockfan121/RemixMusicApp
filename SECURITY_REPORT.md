@@ -227,7 +227,7 @@ No `.env*`, compose file, Dependabot/Renovate configuration, `.npmrc`, or source
 | `postcss-selector-parser <7.1.6` via `@tailwindcss/typography` | Moderate, GHSA-rj75-hqrm-r3gf; CVSS 5.9 (`AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:N/A:H`) | Reported by full `npm audit`; build/dev dependency only. `npm audit --omit=dev` reported 0 vulnerabilities, so it is not in the production dependency set. Audit proposes a major downgrade/change to `@tailwindcss/typography@0.5.4`; verify manually rather than applying automatically. |
 | Production dependency set | No known advisories | `npm audit --omit=dev --json` completed with 0 vulnerabilities. |
 | `react-player` 2.16.1 / `vite-env-only` 2.4.1 | Outdated major versions available | `npm outdated` reports newer majors, not a vulnerability finding. Review migrations and provider/CSP behavior before upgrading. |
-| `bandcamp-fetch` 3.2.1 | No advisory reported | High-risk role because it fetches remote scraped content; SEC-001 must validate input before calling it. |
+| `bandcamp-fetch` 3.1.0 | No advisory reported | High-risk role because it fetches remote scraped content; SEC-001 must validate input before calling it. |
 
 The committed `package-lock.json` includes integrity metadata. Packages use caret ranges in `package.json`; no `.npmrc` with `engine-strict` was found. `package.json` has no `postinstall` or `prepare` hook. `engines.node` is declared as `>=24.21.0`, but enforcement depends on the installer/runtime because `engine-strict` is absent.
 

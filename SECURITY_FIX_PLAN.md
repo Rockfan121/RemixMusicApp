@@ -2,24 +2,27 @@
 
 ## Status
 
-Last verified against `git log --oneline` (single commit `b6f4e3f`, a shallow clone; it is not a plan step). Update this table in the same commit as each step.
+Step state comes from this table and the code, not from `git log` (history may be shallow). Update this table in the same commit as each step.
 
 | Step | Status | Commit | Note |
 |---|---|---|---|
-| S0 | In progress | — | Decision approved (proxy stays, fail closed); redirect verification still open, see Decisions. |
+| S0 | In progress | — | Decision approved (proxy stays, fail closed); redirect behaviour verified on 3.1.0: follows redirects, no override (see S7). |
 | S1 | Not started | — | `openwhyd.ts` has no `encodeURIComponent`/`URLSearchParams` yet. |
 | S2 | Not started | — | |
 | S3 | Not started | — | `server.js` has no timeout settings. |
 | S4 | Not started | — | |
 | S5 | Not started | — | Dockerfile still uses `npm install --include=dev`; no `.github/dependabot.yml`. Dependabot approved. |
 | S6 | Not started | — | Depends on S1. |
-| S7 | Blocked | — | Needs S2, S8 and the `redirect: "error"` approach (see Decisions). |
+| S7 | Blocked | — | `bandcamp-fetch` 3.1.0 offers no redirect control (see S7); needs S2, S8 and an approved approach. |
 | S8 | Not started | — | Depends on S1. |
 | S9 | Not started | — | Must be host-agnostic (`app/entry.server.tsx`). |
 | S10 | Deferred | — | Until hosting (Vercel or Render) is chosen. |
 | S11 | Not started | — | Depends on S4, S6, S7. |
 | S12 | Not started | — | Depends on S5. |
 | S13 | Skipped | — | Any host may serve MP3s. |
+| A1 | Done | 1320a4b | Test-only: jsdom `localStorage`/`sessionStorage` exposed in `app/test/setup.ts`; 167/167 on Node 24.21.0 and 26.13.0. |
+| A2 | Done | 4f0236a | `npm audit fix` in range; 6 -> 2 moderate (`minimatch`, no in-range fix). `bandcamp-fetch` unchanged. |
+| A3 | Done | (this commit) | `bandcamp-fetch` version references corrected to 3.1.0; redirect behaviour recorded in S7; docs only. |
 
 ## Execution rules
 
@@ -57,7 +60,7 @@ Recorded on Node v26.13.0 (satisfies >=24.21.0), npm 11.20.0, after `npm ci`.
 
 Test failures: `app/helpers/recent-playlists.test.ts` (9) and `app/root.test.tsx` (1), all `TypeError: Cannot read properties of undefined (reading 'clear')`. Cause: Node 26 exposes an experimental global `localStorage` that is unavailable without `--localstorage-file`, shadowing the jsdom one. **Fixed (step A1, test-only in `app/test/setup.ts`).** Evidence: inside vitest's jsdom environment on Node 26.13.0, `typeof localStorage` and `typeof window.localStorage` are both `undefined` (`window === globalThis`; the property is Node's lazy getter), while `sessionStorage` is an object; on Node 24.21.0 both are objects. `node -p 'typeof localStorage'` prints `undefined` plus an ExperimentalWarning on Node 26. The setup file now re-exposes jsdom's `localStorage`/`sessionStorage` from `globalThis.jsdom.window`. After the fix: lint, typecheck pass and tests are 167/167 on both Node 24.21.0 and 26.13.0.
 
-Lockfile: `package-lock.json` was added in `b6f4e3f` (+7310 lines), the only commit in this shallow clone, so no earlier lockfile exists to diff. Every direct dependency resolves within its `package.json` range; no major bumps. Notable: `@biomejs/biome` 2.5.15 (range ^2.4.11), `vite` 8.3.2, `@react-router/*` 8.4.0, `react` 19.3.0, `tailwindcss` 4.3.3 (all within range). `bandcamp-fetch` resolves to **3.1.0**, whereas S0 cites 3.2.1 for its redirect inspection, so that finding should be re-verified against 3.1.0.
+Lockfile: `package-lock.json` was added in `b6f4e3f` (+7310 lines), the only commit in this shallow clone, so no earlier lockfile exists to diff. Every direct dependency resolves within its `package.json` range; no major bumps. Notable: `@biomejs/biome` 2.5.15 (range ^2.4.11), `vite` 8.3.2, `@react-router/*` 8.4.0, `react` 19.3.0, `tailwindcss` 4.3.3 (all within range). `bandcamp-fetch` resolves to 3.1.0 (see the dependency note in S0).
 
 ### Audit (step A2)
 
@@ -92,9 +95,10 @@ Rank is risk reduction divided by implementation effort.
 - **Finding:** SEC-001 (and controls in SEC-003, SEC-004, SEC-010).
 - **Decision:** Approved — retain the proxy and implement strict Bandcamp allowlisting.
 - **Implementation scope:** S7 will accept only conventional `artist.bandcamp.com/track/slug` input, reject malformed/non-Bandcamp values before `bandcamp-fetch`, and preserve valid Bandcamp playback.
-- **Redirect verification:** Blocked during source inspection on 2026-10-20. `bandcamp-fetch` 3.2.1 invokes native `fetch()` without a redirect option, so Node's default `redirect: "follow"` can follow a Bandcamp redirect to a non-Bandcamp host. Its public `track.getInfo()` API exposes no fetch/redirect-policy override. Stop proxy implementation until the dependency is replaced, patched/upstreamed to support `redirect: "error"` or an allowlisted manual redirect policy, or a separately approved compensating control is selected.
+- **Redirect verification:** Blocked during source inspection on 2026-10-20. `bandcamp-fetch` 3.1.0 invokes native `fetch()` without a redirect option, so Node's default `redirect: "follow"` can follow a Bandcamp redirect to a non-Bandcamp host. Its public `track.getInfo()` API exposes no fetch/redirect-policy override. Stop proxy implementation until the dependency is replaced, patched/upstreamed to support `redirect: "error"` or an allowlisted manual redirect policy, or a separately approved compensating control is selected.
 - **Behaviour impact:** **⚠️ BEHAVIOUR CHANGE** — malformed/non-Bandcamp URLs receive 400 rather than a lookup.
-- **Amended decision:** Fail closed with `redirect: "error"`; add validated manual redirects (each hop re-checked against the allowlist) only if real Bandcamp tracks demonstrably need redirects. Note the installed `bandcamp-fetch` is 3.1.0, not 3.2.1; re-verify the redirect finding.
+- **Amended decision:** Fail closed with `redirect: "error"`; add validated manual redirects (each hop re-checked against the allowlist) only if real Bandcamp tracks demonstrably need redirects. The redirect finding was re-verified against the installed 3.1.0 source (see S7).
+- **Dependency note:** `bandcamp-fetch` is intentionally kept at 3.1.0 because a newer release pulls in a vulnerable dependency; do not upgrade it without re-running `npm audit`. Recommendation (owner to decide, not applied): pin it exactly in `package.json` (no `^`) and/or add a Dependabot `ignore` entry for `bandcamp-fetch` in S5's `.github/dependabot.yml`.
 - **Dependencies:** S7 may proceed after S2 and S8. Abuse-rate-limit policy remains deferred until a hosting provider is selected.
 
 ### Deferred and skipped policy decisions
@@ -184,6 +188,11 @@ Rank is risk reduction divided by implementation effort.
 
 - **Findings:** SEC-001, SEC-003, SEC-004, SEC-010.
 - **Files:** modify `app/routes/api.bandcamp-track/route.ts:5-47`, `app/components/use-bandcamp-track.ts:9-15`; update route/hook tests; potentially create `app/services/bandcamp-validation.ts`.
+- **Verified on installed 3.1.0 (`node_modules/bandcamp-fetch/dist/mjs`):**
+  - `lib/track/TrackAPI.js:16-27`: `track.getInfo()` first awaits image constants (a fetch of the fixed `https://daily.bandcamp.com`, `lib/utils/Constants.js:11`), then calls `this.fetch(params.trackUrl)`; params accepted are only `trackUrl`, image formats and `includeRawData`.
+  - `lib/utils/Fetcher.js:61-67`: GET builds `new Request(urlObj.toString())` and calls the global `fetch(request)` with no `redirect` option, so Node's default `redirect: "follow"` applies. HEAD (`:47`) and POST (`:83`) calls likewise pass no redirect/signal.
+  - No option, hook, custom fetch, dispatcher or `AbortSignal` is exposed: `lib/BandcampFetch.js:29-50` constructs `Fetcher({cookie, cache})` only; the public surface is `setCookie`, cache TTL/size controls and the rate limiter. The only wrapping point is the global `fetch`/undici dispatcher, which would affect the whole process.
+  - Consequence: `redirect: "error"` cannot be applied through the library today; a redirect from a validated `artist.bandcamp.com` host to another host would be followed. S7 stays Blocked until a compensating control (e.g. egress restriction, or fetching/parsing the page ourselves with `redirect: "error"`) is approved.
 - **Redirect policy (decided):** pass `redirect: "error"` (fail closed); manual validated redirects only if real Bandcamp tracks demonstrably need them. If `bandcamp-fetch` cannot be given this option, the step stays Blocked.
 - **Change (only after S0 approval):** Use a single parser that accepts a lower-case DNS-label artist (`[a-z0-9-]`, with no slash, dot, `@`, port, or IP literal) and a non-empty single track path segment. Build the URL from encoded components, parse it, then assert `protocol === "https:"`, no username/password/port, and hostname exactly `${artist}.bandcamp.com`. Client parsing must call the same semantic policy before generating query params. Confirm whether `bandcamp-fetch` can disable or inspect redirects; if it cannot, document the verified behavior and constrain deployment egress as a compensating control.
 - **Behaviour impact:** **⚠️ BEHAVIOUR CHANGE** — malformed/custom-domain Bandcamp URLs will not play unless explicitly supported by an approved allowlist.
