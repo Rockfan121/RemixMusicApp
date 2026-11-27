@@ -32,6 +32,8 @@ All later sessions follow these rules.
 5. After each step, update the Status table and commit it together with the step. Commit work-in-progress before long operations so a new session can resume from the table.
 6. Keep token usage low: read only the plan sections for the current step and the report findings it references; trim command output (`| tail -n 40`); do not re-read files already read.
 7. Final chat reply: max 15 lines (what changed, check results, what is next).
+8. Git history may be shallow; never infer step state from `git log`. Use the Status table and the code.
+9. Checks must pass on Node 24.21.x (the project target). If the environment's default Node differs, also run the test suite on it, because `engines` is `>=24.21.0` and allows newer majors. Node 24.21.0 can be obtained without nvm via `npm install --prefix /tmp/n24 node@24.21.0` and then `PATH=/tmp/n24/node_modules/.bin:$PATH`.
 
 ## Decisions
 
@@ -52,7 +54,7 @@ Recorded on Node v26.13.0 (satisfies >=24.21.0), npm 11.20.0, after `npm ci`.
 | `npm run test` | **FAIL: 10 failed / 157 passed (167)**; not the expected 167/167. |
 | `npm audit --omit=dev` | 6 vulnerabilities (3 moderate, 3 high); `vite` (server.fs bypasses/cross-origin script execution) and `launch-editor` advisories; `npm audit fix` available. Contradicts the "zero production vulnerabilities" goal. |
 
-Test failures: `app/helpers/recent-playlists.test.ts` (9) and `app/root.test.tsx` (1), all `TypeError: Cannot read properties of undefined (reading 'clear')`. Cause: Node 26 exposes an experimental global `localStorage` that is unavailable without `--localstorage-file`, shadowing the jsdom one. Unrelated to any plan step (execution rule 4c): fix the test environment (e.g. pin Node 24 or stub `localStorage` in `app/test/setup.ts`) before relying on the 167/167 gate, or run steps on Node 24.x.
+Test failures: `app/helpers/recent-playlists.test.ts` (9) and `app/root.test.tsx` (1), all `TypeError: Cannot read properties of undefined (reading 'clear')`. Cause: Node 26 exposes an experimental global `localStorage` that is unavailable without `--localstorage-file`, shadowing the jsdom one. **Fixed (step A1, test-only in `app/test/setup.ts`).** Evidence: inside vitest's jsdom environment on Node 26.13.0, `typeof localStorage` and `typeof window.localStorage` are both `undefined` (`window === globalThis`; the property is Node's lazy getter), while `sessionStorage` is an object; on Node 24.21.0 both are objects. `node -p 'typeof localStorage'` prints `undefined` plus an ExperimentalWarning on Node 26. The setup file now re-exposes jsdom's `localStorage`/`sessionStorage` from `globalThis.jsdom.window`. After the fix: lint, typecheck pass and tests are 167/167 on both Node 24.21.0 and 26.13.0.
 
 Lockfile: `package-lock.json` was added in `b6f4e3f` (+7310 lines), the only commit in this shallow clone, so no earlier lockfile exists to diff. Every direct dependency resolves within its `package.json` range; no major bumps. Notable: `@biomejs/biome` 2.5.15 (range ^2.4.11), `vite` 8.3.2, `@react-router/*` 8.4.0, `react` 19.3.0, `tailwindcss` 4.3.3 (all within range). `bandcamp-fetch` resolves to **3.1.0**, whereas S0 cites 3.2.1 for its redirect inspection, so that finding should be re-verified against 3.1.0.
 
