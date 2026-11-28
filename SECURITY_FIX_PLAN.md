@@ -8,7 +8,7 @@ Step state comes from this table and the code, not from `git log` (history may b
 |---|---|---|---|
 | S0 | In progress | — | Decision approved (proxy stays, fail closed); redirect behaviour verified on 3.1.0: follows redirects, no override (see S7). |
 | S1 | Done | 56421ff | Builders use `URL`/`URLSearchParams`/`encodeURIComponent`; ids/cursors `[A-Za-z0-9_-]{1,64}` (from fixtures + special playlist ids), query <=256 chars; invalid input -> null (fetchers) / throws `InvalidOpenwhydInputError` (builders, feed fetchers). |
-| S2 | Done | (this commit) | Shared `app/helpers/safe-errors.ts` (generic body, 502/504, `no-store`, server-side log). Bandcamp route uses it (no URL validation/redirect changes: S7). Malformed upstream JSON in Openwhyd lookups and the `user`/`exploring` loaders -> null/empty state; client treats any non-OK alike. |
+| S2 | Done | e90bb74 | Shared `app/helpers/safe-errors.ts` (generic body, 502/504, `no-store`, server-side log). Bandcamp route uses it (no URL validation/redirect changes: S7). Malformed upstream JSON in Openwhyd lookups and the `user`/`exploring` loaders -> null/empty state; client treats any non-OK alike. |
 | S3 | Not started | — | `server.js` has no timeout settings. |
 | S4 | Not started | — | |
 | S5 | Not started | — | Dockerfile still uses `npm install --include=dev`; no `.github/dependabot.yml`. Dependabot approved. |
