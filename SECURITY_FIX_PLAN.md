@@ -7,7 +7,7 @@ Step state comes from this table and the code, not from `git log` (history may b
 | Step | Status | Commit | Note |
 |---|---|---|---|
 | S0 | In progress | — | Decision approved (proxy stays, fail closed); redirect behaviour verified on 3.1.0: follows redirects, no override (see S7). |
-| S1 | Done | (this commit) | Builders use `URL`/`URLSearchParams`/`encodeURIComponent`; ids/cursors `[A-Za-z0-9_-]{1,64}` (from fixtures + special playlist ids), query <=256 chars; invalid input -> null (fetchers) / throws `InvalidOpenwhydInputError` (builders, feed fetchers). |
+| S1 | Done | 56421ff | Builders use `URL`/`URLSearchParams`/`encodeURIComponent`; ids/cursors `[A-Za-z0-9_-]{1,64}` (from fixtures + special playlist ids), query <=256 chars; invalid input -> null (fetchers) / throws `InvalidOpenwhydInputError` (builders, feed fetchers). |
 | S2 | Not started | — | |
 | S3 | Not started | — | `server.js` has no timeout settings. |
 | S4 | Not started | — | |
