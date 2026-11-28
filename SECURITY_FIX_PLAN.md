@@ -10,7 +10,7 @@ Step state comes from this table and the code, not from `git log` (history may b
 | S1 | Done | 56421ff | Builders use `URL`/`URLSearchParams`/`encodeURIComponent`; ids/cursors `[A-Za-z0-9_-]{1,64}` (from fixtures + special playlist ids), query <=256 chars; invalid input -> null (fetchers) / throws `InvalidOpenwhydInputError` (builders, feed fetchers). |
 | S2 | Done | e90bb74 | Shared `app/helpers/safe-errors.ts` (generic body, 502/504, `no-store`, server-side log). Bandcamp route uses it (no URL validation/redirect changes: S7). Malformed upstream JSON in Openwhyd lookups and the `user`/`exploring` loaders -> null/empty state; client treats any non-OK alike. |
 | S3 | Not started | — | `server.js` has no timeout settings. |
-| S4 | Not started | — | |
+| S4 | Done | (this commit) | `getRecentPlaylists` validates shape/length (<=200 entries, ids `[A-Za-z0-9_-]{0,64}`, text <=256, finite `nbTracks`, raw <=512 KiB), copies known fields only; theme bootstrap script and `ThemeSwitcherSafeHTML` accept only the literal themes. |
 | S5 | Not started | — | Dockerfile still uses `npm install --include=dev`; no `.github/dependabot.yml`. Dependabot approved. |
 | S6 | Not started | — | Depends on S1. |
 | S7 | Blocked | — | `bandcamp-fetch` 3.1.0 offers no redirect control (see S7); needs S2, S8 and an approved approach. |
