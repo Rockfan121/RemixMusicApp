@@ -53,4 +53,17 @@ describe("user loader", () => {
 			expect(requests).toEqual([]);
 		},
 	);
+
+	it("returns an empty result when Openwhyd answers with non-JSON", async () => {
+		server.use(
+			http.get(
+				"https://openwhyd.org/api/user/:userId",
+				() => new HttpResponse("<html>oops</html>"),
+			),
+		);
+
+		const res = await runLoader("abc123");
+
+		expect(res.userRes).toEqual({});
+	});
 });

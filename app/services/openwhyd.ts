@@ -3,6 +3,7 @@ import {
 	MAX_FETCHED_LIKED_ITEMS,
 	MAX_PLAYLISTS,
 } from "@/config.shared";
+import { readJsonOrNull } from "@/helpers/safe-errors";
 import type { ApiPlaylist, Track, UserPlaylist } from "@/types/openwhyd-types";
 import { PlaylistsIDs, PlaylistsNames } from "@/types/playlists-types";
 
@@ -285,7 +286,8 @@ export async function fetchApiPlaylist(
 	if (!url) return null;
 	const res = await fetch(url);
 	if (!res.ok) return null;
-	return (await res.json()) as ApiPlaylist[];
+	const data = await readJsonOrNull(res);
+	return Array.isArray(data) ? (data as ApiPlaylist[]) : null;
 }
 
 /**
@@ -299,7 +301,10 @@ export async function fetchUserInfo(
 	if (!url) return null;
 	const res = await fetch(url);
 	if (!res.ok) return null;
-	return (await res.json()) as UserInfo;
+	const data = await readJsonOrNull(res);
+	return typeof data === "object" && data !== null && !Array.isArray(data)
+		? (data as UserInfo)
+		: null;
 }
 
 /**
@@ -360,7 +365,8 @@ export async function fetchUserSpecialPlaylist(
 		return { playlistInfo, tracks: [], hasMore: false };
 	}
 
-	const tracks = (await tracksRes.json()) as Track[];
+	const data = await readJsonOrNull(tracksRes);
+	const tracks = Array.isArray(data) ? (data as Track[]) : [];
 	return {
 		playlistInfo,
 		tracks,
@@ -379,5 +385,6 @@ export async function fetchUserListOfPlaylists(
 	if (!url) return null;
 	const res = await fetch(url);
 	if (!res.ok) return null;
-	return (await res.json()) as UserPlaylist[];
+	const data = await readJsonOrNull(res);
+	return Array.isArray(data) ? (data as UserPlaylist[]) : null;
 }

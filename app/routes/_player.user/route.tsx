@@ -1,11 +1,21 @@
+import type { ComponentProps } from "react";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { useLoaderData } from "react-router";
 import PlaylistsList from "@/components/playlists";
 import { title } from "@/config.shared";
+import { readJsonOrNull } from "@/helpers/safe-errors";
 import { timeout300 } from "@/helpers/timeouts";
 import { apiUser, tryBuild } from "@/services/openwhyd";
 
 const PAGE_TITLE = "Explore playlists";
+
+type UserResponse = {
+	id?: string;
+	name?: string;
+	nbPosts?: number;
+	nbLikes?: number;
+	pl?: ComponentProps<typeof PlaylistsList>["children"];
+};
 
 /**
  * Loader of "user" route checks if there is the "q" param in URL. The param is supposed to be user id of some Openwhyd user.
@@ -20,20 +30,20 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
 		const userUrl = tryBuild(() => apiUser(USER_ID));
 		const res = userUrl ? await fetch(userUrl) : null;
 
-		const resJson = await res?.json();
+		const resJson = res ? await readJsonOrNull(res) : null;
 		if (
 			typeof resJson === "object" &&
 			resJson !== null &&
 			!Object.hasOwn(resJson, "error")
 		) {
 			return {
-				userRes: await resJson,
+				userRes: resJson as UserResponse,
 				query: USER_ID,
 			};
 		}
 	}
 	return {
-		userRes: {},
+		userRes: {} as UserResponse,
 		query: USER_ID,
 	};
 };
@@ -49,10 +59,10 @@ export default function Exploring() {
 	let noOfPosts = -1;
 	let noOfLikes = -1;
 	if (Object.keys(userRes).length) {
-		userNameRes = userRes.name;
-		userIdRes = userRes.id;
-		noOfPosts = userRes.nbPosts;
-		noOfLikes = userRes.nbLikes;
+		userNameRes = userRes.name ?? "";
+		userIdRes = userRes.id ?? "";
+		noOfPosts = userRes.nbPosts ?? -1;
+		noOfLikes = userRes.nbLikes ?? -1;
 	}
 
 	return (

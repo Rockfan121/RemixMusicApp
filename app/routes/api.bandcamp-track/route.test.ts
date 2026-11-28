@@ -158,10 +158,8 @@ describe("loader – no stream URL", () => {
 });
 
 describe("loader – bandcamp-fetch throws", () => {
-	it("returns 500 with the error message", async () => {
-		mockGetInfo.mockRejectedValue(new Error("Bandcamp unavailable"));
-
-		const res = await loader({
+	const callLoader = () =>
+		loader({
 			request: makeRequest({ artist: "someartist", track: "some-track" }),
 			params: {},
 			url: new URL("http://localhost/api/bandcamp-track"),
@@ -169,25 +167,56 @@ describe("loader – bandcamp-fetch throws", () => {
 			context: new RouterContextProvider(),
 		});
 
-		expect(res.status).toBe(500);
-		expect(res.headers.get("Cache-Control")).toBe("no-store");
-		const body = await res.json();
-		expect(body.error).toBe("Bandcamp unavailable");
+	beforeEach(() => {
+		vi.spyOn(console, "error").mockImplementation(() => {});
 	});
 
-	it("returns 500 with 'Unknown error' when a non-Error is thrown", async () => {
-		mockGetInfo.mockRejectedValue("string error");
+	it("returns 502 with a generic body that leaks no internal details", async () => {
+		const internal = "connect ECONNREFUSED 10.0.0.5:443 (internal-db.corp)";
+		mockGetInfo.mockRejectedValue(new Error(internal));
 
-		const res = await loader({
-			request: makeRequest({ artist: "someartist", track: "some-track" }),
-			params: {},
-			url: new URL("http://localhost/api/bandcamp-track"),
-			pattern: "/api/bandcamp-track",
-			context: new RouterContextProvider(),
+		const res = await callLoader();
+
+		expect(res.status).toBe(502);
+		expect(res.headers.get("Cache-Control")).toBe("no-store");
+		const text = await res.text();
+		expect(JSON.parse(text)).toEqual({
+			error: "Unable to fetch track metadata",
 		});
+		expect(text).not.toContain("10.0.0.5");
+		expect(text).not.toContain("internal-db");
+	});
 
-		expect(res.status).toBe(500);
-		const body = await res.json();
-		expect(body.error).toBe("Unknown error");
+	it("logs the original error server-side", async () => {
+		const error = new Error("boom");
+		mockGetInfo.mockRejectedValue(error);
+
+		await callLoader();
+
+		expect(console.error).toHaveBeenCalledWith("[api.bandcamp-track]", error);
+	});
+
+	it("returns 504 for a timeout", async () => {
+		mockGetInfo.mockRejectedValue(
+			new DOMException("The operation timed out at 10.0.0.5", "TimeoutError"),
+		);
+
+		const res = await callLoader();
+
+		expect(res.status).toBe(504);
+		expect(res.headers.get("Cache-Control")).toBe("no-store");
+		expect(await res.json()).toEqual({
+			error: "Unable to fetch track metadata",
+		});
+	});
+
+	it("returns 502 with the same generic body when a non-Error is thrown", async () => {
+		mockGetInfo.mockRejectedValue("secret string error");
+
+		const res = await callLoader();
+
+		expect(res.status).toBe(502);
+		const text = await res.text();
+		expect(text).not.toContain("secret");
 	});
 });

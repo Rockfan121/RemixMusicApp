@@ -645,6 +645,47 @@ describe("fetchUserListOfPlaylists", () => {
 	});
 });
 
+describe("fetch wrappers with malformed upstream bodies", () => {
+	const html = () =>
+		new HttpResponse("<html>moved</html>", {
+			headers: { "Content-Type": "text/html" },
+		});
+
+	it("returns null instead of throwing for non-JSON or wrong-shaped lookups", async () => {
+		server.use(
+			http.get("https://openwhyd.org/api/user/:userId", html),
+			http.get("https://openwhyd.org/api/playlist/:id", () =>
+				HttpResponse.json({ not: "an array" }),
+			),
+			http.get("https://openwhyd.org/u/:userId/playlists", () =>
+				HttpResponse.json("string"),
+			),
+		);
+
+		const results = await Promise.all([
+			fetchUserInfo("abc123"),
+			fetchApiPlaylist("abc123", "5"),
+			fetchUserListOfPlaylists("abc123"),
+		]);
+
+		expect(results).toEqual([null, null, null]);
+	});
+
+	it("returns an empty page when a special playlist body is not JSON", async () => {
+		server.use(
+			http.get("https://openwhyd.org/api/user/:userId", () =>
+				HttpResponse.json(USER_INFO),
+			),
+			http.get("https://openwhyd.org/u/:userId", html),
+		);
+
+		const result = await fetchUserSpecialPlaylist("abc123", "all");
+
+		expect(result?.tracks).toEqual([]);
+		expect(result?.hasMore).toBe(false);
+	});
+});
+
 describe("fetch wrappers with invalid input", () => {
 	function recordRequests() {
 		const requests: string[] = [];

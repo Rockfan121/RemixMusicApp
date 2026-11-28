@@ -5,6 +5,7 @@ import CaptionedImage from "@/components/captioned-image";
 import { Separator } from "@/components/ui/separator";
 import { title } from "@/config.shared";
 import { imgUrl } from "@/helpers/apiplaylist-helpers";
+import { readJsonOrNull } from "@/helpers/safe-errors";
 import { timeout300 } from "@/helpers/timeouts";
 import { search, tryBuild, userImg } from "@/services/openwhyd";
 import type {
@@ -15,6 +16,14 @@ import type {
 
 const PAGE_TITLE = "Search";
 
+type SearchResponse = {
+	results?: {
+		playlists: SearchedPlaylist[];
+		posts: Track[];
+		users: SearchedUser[];
+	};
+};
+
 export const loader = async ({ params }: LoaderFunctionArgs) => {
 	await new Promise(timeout300);
 
@@ -24,13 +33,13 @@ export const loader = async ({ params }: LoaderFunctionArgs) => {
 
 	if (search_res?.status !== 200) {
 		return {
-			response: {},
+			response: {} as SearchResponse,
 			query: QUERY,
 		};
 	}
 
 	return {
-		response: await search_res.json(),
+		response: ((await readJsonOrNull(search_res)) ?? {}) as SearchResponse,
 		query: QUERY,
 	};
 };
