@@ -15,6 +15,7 @@ import {
 	fetchUserPlaylist,
 	fetchUserSpecialPlaylist,
 	hotPlaylist,
+	InvalidOpenwhydInputError,
 	playlistImg,
 	search,
 	userAllPlaylist,
@@ -32,9 +33,9 @@ describe("apiPlaylist", () => {
 		);
 	});
 
-	it("handles undefined userId and playlistId", () => {
-		expect(apiPlaylist(undefined, undefined)).toBe(
-			"https://openwhyd.org/api/playlist/undefined_undefined",
+	it("rejects undefined userId and playlistId", () => {
+		expect(() => apiPlaylist(undefined, undefined)).toThrow(
+			InvalidOpenwhydInputError,
 		);
 	});
 });
@@ -163,15 +164,130 @@ describe("userStreamPlaylist", () => {
 describe("search", () => {
 	it("returns the correct search URL", () => {
 		expect(search("hello world")).toBe(
-			"https://openwhyd.org/search?q=hello world&format=json",
+			"https://openwhyd.org/search?q=hello+world&format=json",
 		);
 	});
 
-	it("handles undefined query", () => {
-		expect(search(undefined)).toBe(
-			"https://openwhyd.org/search?q=undefined&format=json",
-		);
+	it("rejects an undefined, empty or oversized query", () => {
+		expect(() => search(undefined)).toThrow(InvalidOpenwhydInputError);
+		expect(() => search("")).toThrow(InvalidOpenwhydInputError);
+		expect(() => search("a".repeat(257))).toThrow(InvalidOpenwhydInputError);
 	});
+
+	it.each([
+		"a&format=xml",
+		"x#fragment",
+		"../../admin",
+		"a/b?c=1",
+		"line1\r\nInjected: header",
+		"café 音楽",
+		"100%",
+	])("keeps hostile query %j inside a single q parameter", (query) => {
+		const url = new URL(search(query));
+
+		expect(url.origin).toBe("https://openwhyd.org");
+		expect(url.pathname).toBe("/search");
+		expect(url.hash).toBe("");
+		expect([...url.searchParams.keys()]).toEqual(["q", "format"]);
+		expect(url.searchParams.get("q")).toBe(query);
+	});
+});
+
+const HOSTILE_IDS = [
+	"../x",
+	"..",
+	".",
+	"%2f",
+	"%2F..%2F",
+	"a/b",
+	"a\\b",
+	"a?x=1",
+	"a#frag",
+	"a&b=c",
+	"abc\r\nHost: evil.example",
+	"abc def",
+	"",
+	"a".repeat(65),
+	"idé",
+	"@evil.example",
+];
+
+describe("identifier validation", () => {
+	it.each([
+		"abc123",
+		"5",
+		"abc123_5",
+		"uAll",
+		"track-2",
+		"xyz789",
+		"a".repeat(64),
+	])("accepts the valid identifier %j", (id) => {
+		expect(() => userPlaylist(id, id, id)).not.toThrow();
+		expect(() => apiUser(id)).not.toThrow();
+	});
+
+	it.each(HOSTILE_IDS)(
+		"rejects hostile identifier %j in every builder",
+		(id) => {
+			const builders = [
+				() => apiPlaylist(id, "5"),
+				() => apiPlaylist("abc123", id),
+				() => apiUser(id),
+				() => userListOfPlaylists(id),
+				() => userPlaylist(id, "5"),
+				() => userPlaylist("abc123", id),
+				() => userLikesPlaylist(id),
+				() => userAllPlaylist(id),
+				() => userStreamPlaylist(id),
+			];
+			for (const build of builders) {
+				expect(build).toThrow(InvalidOpenwhydInputError);
+			}
+		},
+	);
+
+	it.each(HOSTILE_IDS.filter((id) => id !== ""))(
+		"rejects hostile cursor %j",
+		(id) => {
+			expect(() => userPlaylist("abc123", "5", id)).toThrow(
+				InvalidOpenwhydInputError,
+			);
+			expect(() => allPlaylist(id)).toThrow(InvalidOpenwhydInputError);
+			expect(() => userStreamPlaylist("abc123", id)).toThrow(
+				InvalidOpenwhydInputError,
+			);
+		},
+	);
+
+	it("does not echo the rejected value in the error message", () => {
+		const act = () => apiUser("../secret?token=1");
+
+		expect(act).toThrow(InvalidOpenwhydInputError);
+		expect(act).not.toThrow(/secret/);
+	});
+
+	it.each([-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY])(
+		"rejects the invalid hot offset %s",
+		(skip) => {
+			expect(() => hotPlaylist(skip)).toThrow(InvalidOpenwhydInputError);
+		},
+	);
+});
+
+describe("image URLs", () => {
+	it.each(["../x", "%2f", "a/b?x=1#f", "..", "a\r\nb", undefined])(
+		"keep %j as one path segment on openwhyd.org",
+		(id) => {
+			for (const href of [userImg(id), playlistImg(id)]) {
+				const url = new URL(href);
+
+				expect(url.origin).toBe("https://openwhyd.org");
+				expect(url.pathname.split("/")).toHaveLength(4);
+				expect(url.search).toBe("");
+				expect(url.hash).toBe("");
+			}
+		},
+	);
 });
 
 // ---------------------------------------------------------------------------
@@ -526,5 +642,69 @@ describe("fetchUserListOfPlaylists", () => {
 		);
 		const result = await fetchUserListOfPlaylists("abc123");
 		expect(result).toBeNull();
+	});
+});
+
+describe("fetch wrappers with invalid input", () => {
+	function recordRequests() {
+		const requests: string[] = [];
+		server.use(
+			http.get("https://openwhyd.org/*", ({ request }) => {
+				requests.push(request.url);
+				return HttpResponse.json([]);
+			}),
+		);
+		return requests;
+	}
+
+	it("returns null without any request for invalid ids", async () => {
+		const requests = recordRequests();
+
+		const results = await Promise.all([
+			fetchUserInfo("../x"),
+			fetchApiPlaylist("abc123", "5/../6"),
+			fetchUserPlaylist("abc123", undefined),
+			fetchUserListOfPlaylists("a?b=c"),
+			fetchUserSpecialPlaylist("%2f", "likes"),
+		]);
+
+		expect(results).toEqual([null, null, null, null, null]);
+		expect(requests).toEqual([]);
+	});
+
+	it("returns null for an invalid cursor on a user playlist", async () => {
+		const requests = recordRequests();
+
+		const result = await fetchUserPlaylist("abc123", "5", "x&y=1");
+
+		expect(result).toBeNull();
+		expect(requests).toEqual([]);
+	});
+
+	it("returns an empty page for an invalid cursor on a special playlist", async () => {
+		const requests = recordRequests();
+		server.use(
+			http.get("https://openwhyd.org/api/user/:userId", () =>
+				HttpResponse.json(USER_INFO),
+			),
+		);
+
+		const result = await fetchUserSpecialPlaylist("abc123", "stream", "../x");
+
+		expect(result?.tracks).toEqual([]);
+		expect(result?.hasMore).toBe(false);
+		expect(requests).toEqual([]); // only the mocked user lookup was made
+	});
+
+	it("keeps the feed contract: rejects for an invalid cursor or offset", async () => {
+		const requests = recordRequests();
+
+		await expect(fetchAllPlaylist("a b")).rejects.toThrow(
+			InvalidOpenwhydInputError,
+		);
+		await expect(fetchHotPlaylist(-1)).rejects.toThrow(
+			InvalidOpenwhydInputError,
+		);
+		expect(requests).toEqual([]);
 	});
 });

@@ -6,7 +6,7 @@ import { Separator } from "@/components/ui/separator";
 import { title } from "@/config.shared";
 import { imgUrl } from "@/helpers/apiplaylist-helpers";
 import { timeout300 } from "@/helpers/timeouts";
-import { search, userImg } from "@/services/openwhyd";
+import { search, tryBuild, userImg } from "@/services/openwhyd";
 import type {
 	SearchedPlaylist,
 	SearchedUser,
@@ -19,9 +19,10 @@ export const loader = async ({ params }: LoaderFunctionArgs) => {
 	await new Promise(timeout300);
 
 	const QUERY = params.query;
-	const search_res = await fetch(search(QUERY));
+	const searchUrl = tryBuild(() => search(QUERY));
+	const search_res = searchUrl ? await fetch(searchUrl) : null;
 
-	if (search_res.status !== 200) {
+	if (search_res?.status !== 200) {
 		return {
 			response: {},
 			query: QUERY,

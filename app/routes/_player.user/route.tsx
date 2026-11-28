@@ -3,7 +3,7 @@ import { useLoaderData } from "react-router";
 import PlaylistsList from "@/components/playlists";
 import { title } from "@/config.shared";
 import { timeout300 } from "@/helpers/timeouts";
-import { apiUser } from "@/services/openwhyd";
+import { apiUser, tryBuild } from "@/services/openwhyd";
 
 const PAGE_TITLE = "Explore playlists";
 
@@ -17,10 +17,15 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
 
 	if (USER_ID !== null && USER_ID !== "") {
 		await new Promise(timeout300);
-		const res = await fetch(apiUser(USER_ID));
+		const userUrl = tryBuild(() => apiUser(USER_ID));
+		const res = userUrl ? await fetch(userUrl) : null;
 
-		const resJson = await res.json();
-		if (typeof resJson !== "undefined" && !Object.hasOwn(resJson, "error")) {
+		const resJson = await res?.json();
+		if (
+			typeof resJson === "object" &&
+			resJson !== null &&
+			!Object.hasOwn(resJson, "error")
+		) {
 			return {
 				userRes: await resJson,
 				query: USER_ID,
