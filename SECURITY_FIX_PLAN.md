@@ -23,12 +23,13 @@ Step state comes from this table and the code, not from `git log` (history may b
 | A1 | Done | 1320a4b | Test-only: jsdom `localStorage`/`sessionStorage` exposed in `app/test/setup.ts`; 167/167 on Node 24.21.0 and 26.13.0. |
 | A2 | Done | 4f0236a | `npm audit fix` in range; 6 -> 2 moderate (`minimatch`, no in-range fix). `bandcamp-fetch` unchanged. |
 | A3 | Done | (this commit) | `bandcamp-fetch` version references corrected to 3.1.0; redirect behaviour recorded in S7; docs only. |
+| CI/Biome repair | In progress | — | Pin Biome, migrate config, exclude md/yml, fix test diagnostics. |
 
 ## Execution rules
 
 All later sessions follow these rules.
 
-1. Runtime is Node >=24.21.0. Run `node -v` first; if lower, switch (nvm/fnm/volta) or stop and tell the owner.
+1. Run lint, typecheck and test on the environment's default Node. Node 24.21.0 cannot be installed in agent sessions; CI validates Node 24. Record 'validated on Node <version> only' in the Status table. Never install or switch Node.
 2. One plan step = one commit, made only after `npm run lint`, `npm run typecheck` and `npm run test` all pass (intended baseline: 167/167 tests pass; the known React `act()` warnings are ignored). See Baseline for the current environment deviation.
 3. Tests follow Arrange-Act-Assert and include hostile/negative cases for every validation.
 4. Never change application logic or visible behaviour beyond what the step specifies. Stop and ask ONLY if (a) a step needs a behaviour change not already approved in this plan, (b) a new dependency is needed, or (c) a check fails for a reason unrelated to the step.
@@ -36,7 +37,13 @@ All later sessions follow these rules.
 6. Keep token usage low: read only the plan sections for the current step and the report findings it references; trim command output (`| tail -n 40`); do not re-read files already read.
 7. Final chat reply: max 15 lines (what changed, check results, what is next).
 8. Git history may be shallow; never infer step state from `git log`. Use the Status table and the code.
-9. Checks must pass on Node 24.21.x (the project target). If the environment's default Node differs, also run the test suite on it, because `engines` is `>=24.21.0` and allows newer majors. Node 24.21.0 can be obtained without nvm via `npm install --prefix /tmp/n24 node@24.21.0` and then `PATH=/tmp/n24/node_modules/.bin:$PATH`.
+9. After every commit, push to the working branch and confirm that `git status -sb` shows nothing unpushed or uncommitted. Never end a session with unpushed commits or uncommitted changes.
+10. Command hygiene (the environment's permission checker is strict, and a denied command stays denied for the whole session):
+   - One effect per command. Never chain git or npm actions with `&&`, `;` or pipes.
+   - Stage explicit paths with `git add <file>` (never `git add -A`, `git add .` or `git commit -a`). Before committing, run `git status --short` and `git diff --cached --stat` and make sure only the intended files are staged. Then `git commit -m "<message>"`, then `git push` as its own command, then `git status -sb`.
+   - Install dependencies only with the single command `[ -d node_modules ] || npm ci`.
+   - Edit files with the edit tool, not with Python/sed heredocs.
+   - If a command is denied, do not retry, rephrase or split it. Report the exact message and continue only with independent work.
 
 ## Decisions
 
