@@ -8,7 +8,8 @@ import {
 
 function bootstrapScript(): string {
 	const html = renderToStaticMarkup(<ThemeSwitcherScript />);
-	return html.replace(/^<script>/, "").replace(/<\/script>$/, "");
+	const doc = new DOMParser().parseFromString(html, "text/html");
+	return doc.querySelector("script")?.textContent ?? "";
 }
 
 function runBootstrap() {
