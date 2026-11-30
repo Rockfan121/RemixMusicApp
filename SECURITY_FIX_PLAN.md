@@ -34,7 +34,7 @@ All later sessions follow these rules.
 3. Tests follow Arrange-Act-Assert and include hostile/negative cases for every validation.
 4. Never change application logic or visible behaviour beyond what the step specifies. Stop and ask ONLY if (a) a step needs a behaviour change not already approved in this plan, (b) a new dependency is needed, or (c) a check fails for a reason unrelated to the step.
 5. After each step, update the Status table and commit it together with the step. Commit work-in-progress before long operations so a new session can resume from the table.
-6. Keep token usage low: read only the plan sections for the current step and the report findings it references; trim command output (`| tail -n 40`); do not re-read files already read.
+6. Keep token usage low: read only the plan sections for the current step and the report findings it references; limit output with command flags (for example `git log -n 5`) and never with pipes; do not re-read files already read.
 7. Final chat reply: max 15 lines (what changed, check results, what is next).
 8. Git history may be shallow; never infer step state from `git log`. Use the Status table and the code.
 9. After every commit, push to the working branch and confirm that `git status -sb` shows nothing unpushed or uncommitted. Never end a session with unpushed commits or uncommitted changes.
@@ -46,6 +46,7 @@ All later sessions follow these rules.
    - Edit files with the edit tool, not with Python/sed heredocs.
    - Do not update `@biomejs/biome` or `bandcamp-fetch`.
    - If a command is denied, do not retry, rephrase or split it. Report the exact message and continue only with independent work.
+   - Never use `cd` (the shell already starts in the repository root), pipes, redirects, `;`, `&&` or heredocs. Use the file view/search/edit tools for reading and editing files, and run each `npm run <script>` as its own command.
 
 ## Decisions
 
