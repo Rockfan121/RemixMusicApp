@@ -6,6 +6,15 @@ import {
 import { readJsonOrNull } from "@/helpers/safe-errors";
 import type { ApiPlaylist, Track, UserPlaylist } from "@/types/openwhyd-types";
 import { PlaylistsIDs, PlaylistsNames } from "@/types/playlists-types";
+import {
+	isValidIdentifier,
+	isValidSearchQuery,
+	normalizeApiPlaylists,
+	normalizeTracks,
+	normalizeUserInfo,
+	normalizeUserPlaylists,
+	type UserInfo,
+} from "./openwhyd-validation";
 
 const OPENWHYD_ORIGIN = "https://openwhyd.org";
 
@@ -20,15 +29,8 @@ export class InvalidOpenwhydInputError extends Error {
 	}
 }
 
-// Accepted identifier characters, derived from the identifiers used by the
-// app and its fixtures: Openwhyd user/post ids, numeric playlist ids, the
-// composite `<userId>_<playlistId>`, the special playlist ids (all, hot, uAll,
-// uLikes, uStream) and cursors such as "xyz789" or "track-2".
-const ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
-const MAX_QUERY_LENGTH = 256;
-
 function validId(value: string | undefined, field: string): string {
-	if (typeof value !== "string" || !ID_PATTERN.test(value)) {
+	if (!isValidIdentifier(value)) {
 		throw new InvalidOpenwhydInputError(field);
 	}
 	return value;
@@ -65,11 +67,7 @@ function cursorParam(afterId: string | undefined) {
 }
 
 export function search(query: string | undefined) {
-	if (
-		typeof query !== "string" ||
-		query.length === 0 ||
-		query.length > MAX_QUERY_LENGTH
-	) {
+	if (!isValidSearchQuery(query)) {
 		throw new InvalidOpenwhydInputError("search query");
 	}
 	return buildUrl(["search"], { q: query, format: "json" });
@@ -194,13 +192,6 @@ export function tryBuild(build: () => string): string | null {
 // malformed upstream data so route loaders can render an empty/not-found state.
 // ---------------------------------------------------------------------------
 
-type UserInfo = {
-	id: string;
-	name: string;
-	nbPosts: number;
-	nbLikes: number;
-};
-
 /**
  * Fetches the hot-tracks playlist page.
  * Returns `{ tracks, hasMore }` where `tracks` is the flat array extracted
@@ -220,12 +211,17 @@ export async function fetchHotPlaylist(skip?: number): Promise<{
 }> {
 	const res = await fetch(hotPlaylist(skip));
 	if (!res.ok) throwErrorMessage("fetchHotPlaylist", res);
-	const data = (await res.json()) as { tracks?: Track[] };
-	const tracks = data?.tracks ?? [];
+	const data = (await res.json()) as unknown;
+	const rawTracks =
+		typeof data === "object" && data !== null && !Array.isArray(data)
+			? (data as { tracks?: unknown }).tracks
+			: undefined;
+	const tracks = normalizeTracks(rawTracks);
 	return {
 		tracks,
-		hasMore: Array.isArray(tracks) && tracks.length === MAX_FETCHED_ITEMS,
-		raw: data,
+		// Pagination follows the upstream page size, not the number of valid items.
+		hasMore: Array.isArray(rawTracks) && rawTracks.length === MAX_FETCHED_ITEMS,
+		raw: { tracks },
 	};
 }
 
@@ -238,10 +234,10 @@ export async function fetchAllPlaylist(afterId?: string): Promise<{
 }> {
 	const res = await fetch(allPlaylist(afterId));
 	if (!res.ok) throwErrorMessage("fetchAllPlaylist", res);
-	const tracks = (await res.json()) as Track[];
+	const data = (await res.json()) as unknown;
 	return {
-		tracks,
-		hasMore: Array.isArray(tracks) && tracks.length === MAX_FETCHED_ITEMS,
+		tracks: normalizeTracks(data),
+		hasMore: Array.isArray(data) && data.length === MAX_FETCHED_ITEMS,
 	};
 }
 
@@ -262,15 +258,16 @@ export async function fetchUserPlaylist(
 	// Openwhyd responds with a non-JSON redirect page when a playlist is
 	// unavailable, rather than a 404 status.
 	const text = await res.text();
-	let tracks: Track[];
+	let data: unknown;
 	try {
-		tracks = JSON.parse(text) as Track[];
+		data = JSON.parse(text);
 	} catch {
 		return null;
 	}
+	if (!Array.isArray(data)) return null;
 	return {
-		tracks,
-		hasMore: Array.isArray(tracks) && tracks.length === MAX_FETCHED_ITEMS,
+		tracks: normalizeTracks(data),
+		hasMore: data.length === MAX_FETCHED_ITEMS,
 	};
 }
 
@@ -287,7 +284,9 @@ export async function fetchApiPlaylist(
 	const res = await fetch(url);
 	if (!res.ok) return null;
 	const data = await readJsonOrNull(res);
-	return Array.isArray(data) ? (data as ApiPlaylist[]) : null;
+	if (!Array.isArray(data)) return null;
+	const playlists = normalizeApiPlaylists(data);
+	return playlists.length > 0 ? playlists : null;
 }
 
 /**
@@ -301,10 +300,7 @@ export async function fetchUserInfo(
 	if (!url) return null;
 	const res = await fetch(url);
 	if (!res.ok) return null;
-	const data = await readJsonOrNull(res);
-	return typeof data === "object" && data !== null && !Array.isArray(data)
-		? (data as UserInfo)
-		: null;
+	return normalizeUserInfo(await readJsonOrNull(res));
 }
 
 /**
@@ -334,13 +330,13 @@ export async function fetchUserSpecialPlaylist(
 		tracksUrl = tryBuild(() => userAllPlaylist(userId, afterId));
 		playlistIdConst = PlaylistsIDs.UserAll;
 		playlistName = PlaylistsNames.UserAll;
-		nbTracks = userInfo.nbPosts;
+		nbTracks = userInfo.nbPosts ?? -1;
 		hasMoreLimit = MAX_FETCHED_ITEMS - 1;
 	} else if (type === "likes") {
 		tracksUrl = tryBuild(() => userLikesPlaylist(userId, afterId));
 		playlistIdConst = PlaylistsIDs.UserLikes;
 		playlistName = PlaylistsNames.UserLikes;
-		nbTracks = userInfo.nbLikes;
+		nbTracks = userInfo.nbLikes ?? -1;
 		hasMoreLimit = MAX_FETCHED_LIKED_ITEMS;
 	} else {
 		tracksUrl = tryBuild(() => userStreamPlaylist(userId, afterId));
@@ -366,11 +362,11 @@ export async function fetchUserSpecialPlaylist(
 	}
 
 	const data = await readJsonOrNull(tracksRes);
-	const tracks = Array.isArray(data) ? (data as Track[]) : [];
+	const tracks = normalizeTracks(data);
 	return {
 		playlistInfo,
 		tracks,
-		hasMore: Array.isArray(tracks) && tracks.length === hasMoreLimit,
+		hasMore: Array.isArray(data) && data.length === hasMoreLimit,
 	};
 }
 
@@ -386,5 +382,5 @@ export async function fetchUserListOfPlaylists(
 	const res = await fetch(url);
 	if (!res.ok) return null;
 	const data = await readJsonOrNull(res);
-	return Array.isArray(data) ? (data as UserPlaylist[]) : null;
+	return Array.isArray(data) ? normalizeUserPlaylists(data) : null;
 }

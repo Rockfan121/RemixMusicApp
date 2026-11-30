@@ -8,21 +8,17 @@ import { imgUrl } from "@/helpers/apiplaylist-helpers";
 import { readJsonOrNull } from "@/helpers/safe-errors";
 import { timeout300 } from "@/helpers/timeouts";
 import { search, tryBuild, userImg } from "@/services/openwhyd";
+import { normalizeSearchResponse } from "@/services/openwhyd-validation";
 import type {
 	SearchedPlaylist,
 	SearchedUser,
+	SearchResult,
 	Track,
 } from "@/types/openwhyd-types";
 
 const PAGE_TITLE = "Search";
 
-type SearchResponse = {
-	results?: {
-		playlists: SearchedPlaylist[];
-		posts: Track[];
-		users: SearchedUser[];
-	};
-};
+type SearchResponse = { results?: SearchResult };
 
 export const loader = async ({ params }: LoaderFunctionArgs) => {
 	await new Promise(timeout300);
@@ -39,7 +35,7 @@ export const loader = async ({ params }: LoaderFunctionArgs) => {
 	}
 
 	return {
-		response: ((await readJsonOrNull(search_res)) ?? {}) as SearchResponse,
+		response: normalizeSearchResponse(await readJsonOrNull(search_res)) ?? {},
 		query: QUERY,
 	};
 };

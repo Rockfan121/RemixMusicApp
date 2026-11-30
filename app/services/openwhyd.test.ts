@@ -749,3 +749,127 @@ describe("fetch wrappers with invalid input", () => {
 		expect(requests).toEqual([]);
 	});
 });
+
+describe("fetch wrappers with malformed records", () => {
+	const good = { _id: "id_1", name: "Good", eId: "/yt/a" };
+
+	it("drops invalid tracks, keeps valid ones and ignores prototype-like keys", async () => {
+		const polluted = JSON.parse(
+			'{"_id":"id_2","name":"P","eId":"/yt/b","__proto__":{"x":1},"constructor":"c"}',
+		);
+		const body = [
+			good,
+			null,
+			5,
+			{ _id: 1, name: "bad", eId: "/yt/c" },
+			polluted,
+		];
+		server.use(
+			http.get("https://openwhyd.org/all", () => HttpResponse.json(body)),
+			http.get("https://openwhyd.org/hot", () =>
+				HttpResponse.json({ tracks: body }),
+			),
+			http.get("https://openwhyd.org/u/:userId/playlist/:playlistId", () =>
+				HttpResponse.json(body),
+			),
+		);
+		const expected = [good, { _id: "id_2", name: "P", eId: "/yt/b" }];
+
+		const all = await fetchAllPlaylist();
+		const hot = await fetchHotPlaylist();
+		const playlist = await fetchUserPlaylist("abc123", "5");
+
+		expect(all.tracks).toStrictEqual(expected);
+		expect(hot.tracks).toStrictEqual(expected);
+		expect(hot.raw).toStrictEqual({ tracks: expected });
+		expect(playlist?.tracks).toStrictEqual(expected);
+	});
+
+	it("keeps pagination based on the upstream page size", async () => {
+		const page = [...makeTracks(MAX_FETCHED_ITEMS - 1), null];
+		server.use(
+			http.get("https://openwhyd.org/all", () => HttpResponse.json(page)),
+		);
+
+		const { tracks, hasMore } = await fetchAllPlaylist();
+
+		expect(tracks).toHaveLength(MAX_FETCHED_ITEMS - 1);
+		expect(hasMore).toBe(true);
+	});
+
+	it.each([{}, "text", 5, null])(
+		"returns empty feeds for the non-array payload %j",
+		async (payload) => {
+			server.use(
+				http.get("https://openwhyd.org/all", () => HttpResponse.json(payload)),
+				http.get("https://openwhyd.org/hot", () => HttpResponse.json(payload)),
+			);
+
+			expect(await fetchAllPlaylist()).toEqual({ tracks: [], hasMore: false });
+			const hot = await fetchHotPlaylist();
+			expect(hot.tracks).toEqual([]);
+			expect(hot.hasMore).toBe(false);
+		},
+	);
+
+	it("returns null for a user playlist payload that is not an array", async () => {
+		server.use(
+			http.get("https://openwhyd.org/u/:userId/playlist/:playlistId", () =>
+				HttpResponse.json({ tracks: [good] }),
+			),
+		);
+
+		expect(await fetchUserPlaylist("abc123", "5")).toBeNull();
+	});
+
+	it("returns an empty special playlist for a non-array tracks payload", async () => {
+		server.use(
+			http.get("https://openwhyd.org/api/user/:userId", () =>
+				HttpResponse.json(USER_INFO),
+			),
+			http.get("https://openwhyd.org/u/:userId", () =>
+				HttpResponse.json({ not: "array" }),
+			),
+		);
+
+		const result = await fetchUserSpecialPlaylist("abc123", "all");
+
+		expect(result?.tracks).toEqual([]);
+		expect(result?.hasMore).toBe(false);
+	});
+
+	it("returns null for user and playlist payloads missing required fields", async () => {
+		server.use(
+			http.get("https://openwhyd.org/api/user/:userId", () =>
+				HttpResponse.json({ error: "user not found" }),
+			),
+			http.get("https://openwhyd.org/api/playlist/:id", () =>
+				HttpResponse.json([{ error: "no playlist" }, null]),
+			),
+		);
+
+		expect(await fetchUserInfo("abc123")).toBeNull();
+		expect(await fetchApiPlaylist("abc123", "5")).toBeNull();
+	});
+
+	it("keeps only valid entries of a user's playlist list", async () => {
+		const valid = { id: 5, name: "P", url: "/pl/5", nbTracks: 1 };
+		server.use(
+			http.get("https://openwhyd.org/u/:userId/playlists", () =>
+				HttpResponse.json([valid, { id: "5" }, null]),
+			),
+		);
+
+		expect(await fetchUserListOfPlaylists("abc123")).toStrictEqual([valid]);
+	});
+
+	it("does not expose unknown user fields", async () => {
+		server.use(
+			http.get("https://openwhyd.org/api/user/:userId", () =>
+				HttpResponse.json({ ...USER_INFO, email: "x@example.com" }),
+			),
+		);
+
+		expect(await fetchUserInfo("abc123")).toStrictEqual(USER_INFO);
+	});
+});

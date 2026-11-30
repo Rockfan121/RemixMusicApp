@@ -1,21 +1,14 @@
-import type { ComponentProps } from "react";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { useLoaderData } from "react-router";
 import PlaylistsList from "@/components/playlists";
 import { title } from "@/config.shared";
-import { readJsonOrNull } from "@/helpers/safe-errors";
 import { timeout300 } from "@/helpers/timeouts";
-import { apiUser, tryBuild } from "@/services/openwhyd";
+import { fetchUserInfo } from "@/services/openwhyd";
+import type { UserInfo } from "@/services/openwhyd-validation";
 
 const PAGE_TITLE = "Explore playlists";
 
-type UserResponse = {
-	id?: string;
-	name?: string;
-	nbPosts?: number;
-	nbLikes?: number;
-	pl?: ComponentProps<typeof PlaylistsList>["children"];
-};
+type UserResponse = Partial<UserInfo>;
 
 /**
  * Loader of "user" route checks if there is the "q" param in URL. The param is supposed to be user id of some Openwhyd user.
@@ -27,17 +20,10 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
 
 	if (USER_ID !== null && USER_ID !== "") {
 		await new Promise(timeout300);
-		const userUrl = tryBuild(() => apiUser(USER_ID));
-		const res = userUrl ? await fetch(userUrl) : null;
-
-		const resJson = res ? await readJsonOrNull(res) : null;
-		if (
-			typeof resJson === "object" &&
-			resJson !== null &&
-			!Object.hasOwn(resJson, "error")
-		) {
+		const user = await fetchUserInfo(USER_ID);
+		if (user) {
 			return {
-				userRes: resJson as UserResponse,
+				userRes: user as UserResponse,
 				query: USER_ID,
 			};
 		}
