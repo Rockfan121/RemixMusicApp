@@ -23,7 +23,7 @@ Step state comes from this table and the code, not from `git log` (history may b
 | A1 | Done | 1320a4b | Test-only: jsdom `localStorage`/`sessionStorage` exposed in `app/test/setup.ts`; 167/167 on Node 24.21.0 and 26.13.0. |
 | A2 | Done | 4f0236a | `npm audit fix` in range; 6 -> 2 moderate (`minimatch`, no in-range fix). `bandcamp-fetch` unchanged. |
 | A3 | Done | (this commit) | `bandcamp-fetch` version references corrected to 3.1.0; redirect behaviour recorded in S7; docs only. |
-| CI/Biome repair | In progress | — | Pin Biome, migrate config, exclude md/yml, fix test diagnostics. |
+| CI/Biome repair | Not needed | — | Old CI installed Biome with `version: latest` (2.6.9). CI now uses `npx biome ci .` on the lockfile's Biome (2.5.15); local `biome ci` shows 0 diagnostics. Biome is not pinned in package.json and must not be updated outside a dedicated Dependabot PR. |
 
 ## Execution rules
 
@@ -40,9 +40,11 @@ All later sessions follow these rules.
 9. After every commit, push to the working branch and confirm that `git status -sb` shows nothing unpushed or uncommitted. Never end a session with unpushed commits or uncommitted changes.
 10. Command hygiene (the environment's permission checker is strict, and a denied command stays denied for the whole session):
    - One effect per command. Never chain git or npm actions with `&&`, `;` or pipes.
-   - Stage explicit paths with `git add <file>` (never `git add -A`, `git add .` or `git commit -a`). Before committing, run `git status --short` and `git diff --cached --stat` and make sure only the intended files are staged. Then `git commit -m "<message>"`, then `git push` as its own command, then `git status -sb`.
+   - Commit with explicit paths, in one command: `git commit -m "<message>" -- <path1> <path2>`. Never use `-a`, and never run a bare `git commit`. New files need `git add <path>` first as a separate command. Use a single `-m`, without extra trailers. Run `git status --short` before committing and make sure only intended files changed.
+   - Then `git push` as its own command, then `git status -sb`.
    - Install dependencies only with the single command `[ -d node_modules ] || npm ci`.
    - Edit files with the edit tool, not with Python/sed heredocs.
+   - Do not update `@biomejs/biome` or `bandcamp-fetch`.
    - If a command is denied, do not retry, rephrase or split it. Report the exact message and continue only with independent work.
 
 ## Decisions
