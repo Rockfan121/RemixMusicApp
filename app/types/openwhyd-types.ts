@@ -40,8 +40,8 @@ export type ApiPlaylist = {
 export type UserPlaylist = {
 	id: number;
 	name: string;
-	url: string;
-	nbTracks: number;
+	url?: string;
+	nbTracks?: number;
 };
 
 /**

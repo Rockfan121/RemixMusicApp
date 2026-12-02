@@ -192,23 +192,22 @@ export function normalizeApiPlaylists(value: unknown): ApiPlaylist[] {
 	return normalizeList(value, normalizeApiPlaylist);
 }
 
-/** Playlist entry from `/u/:userId/playlists`; every field is required. */
+/**
+ * Playlist entry from `/api/user/:id` or `/u/:userId/playlists`. Only the
+ * numeric `id` and `name` are required: Openwhyd does not send `url` or
+ * `nbTracks` for every playlist and a missing one must not hide the playlist.
+ */
 export function normalizeUserPlaylist(value: unknown): UserPlaylist | null {
 	const record = asRecord(value);
 	if (!record) return null;
 	const id = own(record, "id");
 	const name = own(record, "name");
-	const url = own(record, "url");
-	const nbTracks = own(record, "nbTracks");
-	if (
-		!isNumber(id) ||
-		!isString(name) ||
-		!isString(url) ||
-		!isNumber(nbTracks)
-	) {
-		return null;
-	}
-	return { id, name, url, nbTracks };
+	if (!isNumber(id) || !isString(name)) return null;
+
+	const playlist: PlainRecord = { id, name };
+	copyOptional(playlist, record, "url", isString);
+	copyOptional(playlist, record, "nbTracks", isNumber);
+	return playlist as UserPlaylist;
 }
 
 export function normalizeUserPlaylists(value: unknown): UserPlaylist[] {

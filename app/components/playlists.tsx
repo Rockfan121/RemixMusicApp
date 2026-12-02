@@ -116,7 +116,7 @@ export default function PlaylistsList({
 					coverImg={imgUrl(`${userIdResolved}_${p.id}`)}
 					trackCount={p.nbTracks}
 					url={`/tracks/${userIdResolved}/${p.id}`}
-					key={p.url}
+					key={p.id}
 				/>
 			));
 		}
