@@ -193,6 +193,7 @@ Rank is risk reduction divided by implementation effort.
 - **Manual verification:** Browse all, hot, user, likes, stream, playlist, and search routes with ordinary Openwhyd content; compare playlist counts and playback to baseline.
 - **Effort / risk:** Medium (<1 day), Medium.
 - **Dependencies:** S1 first. No new schema dependency proposed; reconsider Valibot only if guards become duplicated or substantially more complex.
+- **Regression fixes (after S6):** (1) The playlist route threw on `PLAYLIST_INFO[0]` when the loader returned `[]` (invalid ids, missing or deleted playlist); the route and `meta` now use `PLAYLIST_INFO?.[0]` and render the existing not-found view, with invalid params no longer echoed. (2) `normalizeUserPlaylist` required `url` and `nbTracks`, so user playlists lacking them were dropped from the user view; now only numeric `id` and `name` are required (cap `MAX_LIST_ITEMS` = 1000). Cause of (2) is unverified against live Openwhyd data. (3) `ScrollToTop` disappearing (rendered per route, absent on not-found/empty views) is pre-existing and not changed; proposal: render it once in `_player/route.tsx`. Tests: `route.view.test.tsx` for the playlist and user routes.
 
 ### S7 — Implement the approved Bandcamp proxy policy
 
