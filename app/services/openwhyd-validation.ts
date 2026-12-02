@@ -78,6 +78,13 @@ function isNumber(value: unknown): value is number {
 	return typeof value === "number" && Number.isFinite(value);
 }
 
+function isValidPlaylistId(value: unknown): value is number | string {
+	return (
+		(typeof value === "number" && Number.isSafeInteger(value) && value >= 0) ||
+		isValidIdentifier(value)
+	);
+}
+
 function copyOptional(
 	target: PlainRecord,
 	source: PlainRecord,
@@ -193,16 +200,17 @@ export function normalizeApiPlaylists(value: unknown): ApiPlaylist[] {
 }
 
 /**
- * Playlist entry from `/api/user/:id` or `/u/:userId/playlists`. Only the
- * numeric `id` and `name` are required: Openwhyd does not send `url` or
- * `nbTracks` for every playlist and a missing one must not hide the playlist.
+ * Playlist entry from `/api/user/:id` or `/u/:userId/playlists`. Only `id`
+ * and `name` are required. Openwhyd sends `id` as a number for newer
+ * playlists and as a string for older ones, so both forms are accepted and
+ * copied unchanged.
  */
 export function normalizeUserPlaylist(value: unknown): UserPlaylist | null {
 	const record = asRecord(value);
 	if (!record) return null;
 	const id = own(record, "id");
 	const name = own(record, "name");
-	if (!isNumber(id) || !isString(name)) return null;
+	if (!isValidPlaylistId(id) || !isString(name)) return null;
 
 	const playlist: PlainRecord = { id, name };
 	copyOptional(playlist, record, "url", isString);

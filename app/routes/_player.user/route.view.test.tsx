@@ -11,12 +11,17 @@ import Exploring, { loader } from "./route";
 
 describe("user route view", () => {
 	it("lists every playlist of a user plus the special entries", async () => {
-		// Openwhyd omits url/nbTracks for some playlists; none may be hidden.
-		const pl = Array.from({ length: 64 }, (_, i) => ({
-			id: i,
-			name: `Playlist ${i}`,
-			...(i < 21 ? { url: `/u/abc123/playlist/${i}`, nbTracks: i } : {}),
-		}));
+		// Real shape: 21 newer playlists with numeric ids (descending) followed
+		// by 43 older ones with string ids.
+		const pl = Array.from({ length: 64 }, (_, i) => {
+			const id = 64 - i;
+			return {
+				id: i < 21 ? id : String(id),
+				name: `Playlist ${id}`,
+				url: `/u/abc123/playlist/${id}`,
+				nbTracks: id,
+			};
+		});
 		server.use(
 			http.get("https://openwhyd.org/api/user/:userId", () =>
 				HttpResponse.json({
@@ -42,8 +47,8 @@ describe("user route view", () => {
 
 		render(<RouterProvider router={router} />);
 
-		await screen.findByText("Playlist 0");
-		for (let i = 0; i < 64; i++) {
+		await screen.findByText("Playlist 64");
+		for (let i = 1; i <= 64; i++) {
 			expect(screen.getByText(`Playlist ${i}`)).toBeTruthy();
 		}
 		expect(screen.getAllByRole("link")).toHaveLength(64 + 3);

@@ -215,12 +215,65 @@ describe("normalizeApiPlaylists", () => {
 });
 
 describe("normalizeUserPlaylists", () => {
-	it("keeps valid entries and drops wrong-typed ones", () => {
-		const valid = { id: 5, name: "P", url: "/u/a/playlist/5", nbTracks: 2 };
+	const entry = (id: unknown) => ({
+		id,
+		name: "P",
+		url: "/u/a/playlist/x",
+		nbTracks: 2,
+	});
 
-		expect(
-			normalizeUserPlaylists([valid, { ...valid, id: "5" }, 3, null]),
-		).toStrictEqual([valid]);
+	it("drops non-object entries and keeps valid ones", () => {
+		const valid = entry(5);
+
+		expect(normalizeUserPlaylists([valid, 3, null])).toStrictEqual([valid]);
+	});
+
+	it("keeps an entry but drops an optional field of the wrong type", () => {
+		const valid = entry(5);
+
+		expect(normalizeUserPlaylists([{ ...valid, nbTracks: "2" }])).toStrictEqual(
+			[{ id: 5, name: "P", url: valid.url }],
+		);
+	});
+
+	it("keeps mixed numeric and string ids unchanged and in order", () => {
+		const input = [entry(66), entry("3"), entry(0), entry("a_b-C")];
+
+		expect(normalizeUserPlaylists(input)).toStrictEqual(input);
+	});
+
+	it("keeps string-only and number-only ids", () => {
+		const strings = [entry("2"), entry("1")];
+		const numbers = [entry(2), entry(1)];
+
+		expect(normalizeUserPlaylists(strings)).toStrictEqual(strings);
+		expect(normalizeUserPlaylists(numbers)).toStrictEqual(numbers);
+	});
+
+	it("does not merge the ids 5 and '5'", () => {
+		const result = normalizeUserPlaylists([entry(5), entry("5")]);
+
+		expect(result.map((p) => p.id)).toStrictEqual([5, "5"]);
+	});
+
+	it.each([
+		null,
+		undefined,
+		true,
+		{},
+		["1"],
+		"",
+		"../x",
+		"a/b",
+		"a b",
+		"x".repeat(65),
+		-1,
+		1.5,
+		Number.NaN,
+		Number.POSITIVE_INFINITY,
+		2 ** 53,
+	])("rejects the id %j", (id) => {
+		expect(normalizeUserPlaylists([entry(id)])).toStrictEqual([]);
 	});
 });
 
