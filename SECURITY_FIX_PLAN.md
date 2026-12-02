@@ -12,7 +12,7 @@ Step state comes from this table and the code, not from `git log` (history may b
 | S3 | Not started | — | `server.js` has no timeout settings. |
 | S4 | Done | c021e74 | `getRecentPlaylists` validates shape/length (<=200 entries, ids `[A-Za-z0-9_-]{0,64}`, text <=256, finite `nbTracks`, raw <=512 KiB), copies known fields only; theme bootstrap script and `ThemeSwitcherSafeHTML` accept only the literal themes. |
 | S5 | Not started | — | Dockerfile still uses `npm install --include=dev`; no `.github/dependabot.yml`. Dependabot approved. |
-| S6 | Done | cbd6f5a | `app/services/openwhyd-validation.ts`: validate-and-copy normalizers (tracks, API playlists, user playlists, user info, search envelope) used by all Openwhyd fetchers and the user/search loaders; invalid items dropped, required-field failures -> null/empty; no defaults or unknown keys. Validated on Node v26.13.0 only. |
+| S6 | Done | cbd6f5a | `app/services/openwhyd-validation.ts`: validate-and-copy normalizers (tracks, API playlists, user playlists, user info, search envelope) used by all Openwhyd fetchers and the user/search loaders; invalid items dropped, required-field failures -> null/empty; no defaults or unknown keys. Validated on Node v26.13.0 only. S6 regression 2 (88ed87d): playlist ids arrive as numbers or strings; validation now accepts both unchanged. Open: track `pl.id` in normalizePlaylistInfo still requires a number (not yet verified against real data). |
 | S7 | Blocked | — | `bandcamp-fetch` 3.1.0 offers no redirect control (see S7); needs S2, S8 and an approved approach. |
 | S8 | Not started | — | Depends on S1. |
 | S9 | Not started | — | Must be host-agnostic (`app/entry.server.tsx`). |
