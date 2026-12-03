@@ -523,7 +523,7 @@ describe("fetchUserSpecialPlaylist", () => {
 	});
 
 	it("returns playlistInfo and tracks for type 'all'", async () => {
-		const tracks = makeTracks(MAX_FETCHED_ITEMS - 1);
+		const tracks = makeTracks(MAX_FETCHED_ITEMS);
 		server.use(
 			http.get("https://openwhyd.org/api/user/:userId", () =>
 				HttpResponse.json(USER_INFO),

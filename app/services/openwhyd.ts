@@ -331,7 +331,7 @@ export async function fetchUserSpecialPlaylist(
 		playlistIdConst = PlaylistsIDs.UserAll;
 		playlistName = PlaylistsNames.UserAll;
 		nbTracks = userInfo.nbPosts ?? -1;
-		hasMoreLimit = MAX_FETCHED_ITEMS - 1;
+		hasMoreLimit = MAX_FETCHED_ITEMS;
 	} else if (type === "likes") {
 		tracksUrl = tryBuild(() => userLikesPlaylist(userId, afterId));
 		playlistIdConst = PlaylistsIDs.UserLikes;
