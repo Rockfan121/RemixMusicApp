@@ -80,6 +80,9 @@ The advisory database changed between runs: the first run showed `vite`/`launch-
 - **Fixed in range (lockfile only, `package.json` untouched):** `vite` 8.3.2 -> 8.4.0, `undici` 7.30.0 -> 7.30.2, `body-parser` 2.3.0 -> 2.4.0, `qs` 6.16.0 -> 6.17.1, plus transitive `rolldown` 1.2.12 -> 1.3.4 (and its `@rolldown/*` bindings, `@oxc-project/types` 0.152.0 -> 0.160.0), `postcss` 8.5.28 -> 8.5.33, `nanoid` 3.3.19 -> 3.3.20; new optional `@rolldown/binding-wasm32-wasi` and `napi-windows-process-start-time`. `bandcamp-fetch` stayed at 3.1.0 before and after.
 - **Remaining:** GHSA-g3hv-75wg-m249 (`minimatch` >=7.0.0 <11.0.1, moderate, denial of service via globparts amplification) through `@react-router/fs-routes` (8.4.0 and the latest 8.5.3 both require `minimatch@^10.2.5`; the fix needs minimatch 11, a major bump outside the range). Reachability: only patterns from the repo's own route file names, at build/dev time; no user input. Recommended action: accept with review date and wait for an upstream `@react-router/fs-routes` release that allows minimatch >=11.0.1; do not add `overrides` without an owner decision.
 
+### Dependency audit (Dec 2026)
+`react-router` 8.0.0-8.5.0 (high: SSR manifest DoS GHSA-2rq8-3rm6-2w8f; turbo-stream prototype pollution GHSA-qhgm-jj2j-75wj) and `cross-spawn` 7.0.0-7.0.6 (critical, Windows batch-file injection, low practical reach) fixed. Accepted: `minimatch` via `@react-router/fs-routes` (moderate, build-time only, no patched version exists). `bandcamp-fetch` stays at 3.1.0.
+
 ## Scope and principles
 
 This plan is based on `SECURITY_REPORT.md` and the current implementations in `server.js`, `app/services/openwhyd.ts`, `app/routes/api.bandcamp-track/route.ts`, `app/components/use-bandcamp-track.ts`, `app/helpers/media-url.ts`, `app/helpers/recent-playlists.ts`, `app/components/theme-switcher.tsx`, `app/entry.server.tsx`, their tests, and the Docker/workflow configuration.
