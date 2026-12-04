@@ -6,6 +6,7 @@ import TracksReplacement from "@/components/table/tracks-replacement";
 import { title } from "@/config.shared";
 import { timeout300 } from "@/helpers/timeouts";
 import { fetchApiPlaylist, fetchUserPlaylist } from "@/services/openwhyd";
+import { isValidIdentifier } from "@/services/openwhyd-validation";
 import type { ApiPlaylist, Track } from "@/types/openwhyd-types";
 
 //Fetch tracks from one of Openwhyd users playlists
@@ -46,19 +47,11 @@ export const loader = async ({ params, request }: LoaderFunctionArgs) => {
 
 export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
 	if (typeof loaderData !== "undefined") {
-		if (
-			!loaderData.PLAYLIST_INFO ||
-			!Object.hasOwn(loaderData.PLAYLIST_INFO[0], "name")
-		) {
+		const info = loaderData.PLAYLIST_INFO?.[0];
+		if (!info) {
 			return [{ title: title("Playlist not found") }];
 		}
-		return [
-			{
-				title: title(
-					`${loaderData.PLAYLIST_INFO[0].name} by ${loaderData.PLAYLIST_INFO[0].uNm}`,
-				),
-			},
-		];
+		return [{ title: title(`${info.name} by ${info.uNm}`) }];
 	}
 	return [{ title: title("Playlist not found") }];
 };
@@ -67,14 +60,21 @@ export default function TracksView() {
 	const { PLAYLIST_INFO, TRACKS, hasMore } = useLoaderData<typeof loader>();
 	const params = useParams();
 
-	if (!PLAYLIST_INFO || !Object.hasOwn(PLAYLIST_INFO[0], "name")) {
+	const info = PLAYLIST_INFO?.[0];
+
+	if (!info) {
+		// Invalid ids never reach Openwhyd; they are not echoed into links either.
+		const userId = isValidIdentifier(params.userId) ? params.userId : "";
+		const playlistId = isValidIdentifier(params.playlistId)
+			? params.playlistId
+			: "";
 		const nonexistentPlaylist: ApiPlaylist = {
 			// No playlist found - it doesn't exist
-			id: `${params.userId}_${params.playlistId}`,
+			id: `${userId}_${playlistId}`,
 			name: "",
-			uId: `${params.userId}`,
+			uId: userId,
 			uNm: "",
-			plId: `${params.playlistId}`,
+			plId: playlistId,
 			nbTracks: 0,
 		};
 
@@ -87,12 +87,12 @@ export default function TracksView() {
 	}
 
 	const playlistInfo: ApiPlaylist = {
-		id: PLAYLIST_INFO[0].id,
-		name: PLAYLIST_INFO[0].name,
-		uId: PLAYLIST_INFO[0].uId,
-		uNm: PLAYLIST_INFO[0].uNm,
-		plId: PLAYLIST_INFO[0].plId,
-		nbTracks: PLAYLIST_INFO[0].nbTracks,
+		id: info.id,
+		name: info.name,
+		uId: info.uId,
+		uNm: info.uNm,
+		plId: info.plId,
+		nbTracks: info.nbTracks,
 	};
 
 	return (

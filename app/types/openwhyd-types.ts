@@ -32,16 +32,16 @@ export type ApiPlaylist = {
 
 /**
  * Playlist type used in Openwhyd /u/uId/playlist
- * @param id - same as plId in ApiPlaylist (but formatted as a number)
+ * @param id - same as plId in ApiPlaylist; a number for newer playlists, a string for older ones
  * @param name - same as name in ApiPlaylist
  * @param url - partial Openwhyd url to the playlist
  * @param nbTracks - same as nbTracks in ApiPlaylist
  */
 export type UserPlaylist = {
-	id: number;
+	id: number | string;
 	name: string;
-	url: string;
-	nbTracks: number;
+	url?: string;
+	nbTracks?: number;
 };
 
 /**

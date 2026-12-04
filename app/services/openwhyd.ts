@@ -3,28 +3,99 @@ import {
 	MAX_FETCHED_LIKED_ITEMS,
 	MAX_PLAYLISTS,
 } from "@/config.shared";
+import { readJsonOrNull } from "@/helpers/safe-errors";
 import type { ApiPlaylist, Track, UserPlaylist } from "@/types/openwhyd-types";
 import { PlaylistsIDs, PlaylistsNames } from "@/types/playlists-types";
+import {
+	isValidIdentifier,
+	isValidSearchQuery,
+	normalizeApiPlaylists,
+	normalizeTracks,
+	normalizeUserInfo,
+	normalizeUserPlaylists,
+	type UserInfo,
+} from "./openwhyd-validation";
 
-const BASE_URL = "https://openwhyd.org";
+const OPENWHYD_ORIGIN = "https://openwhyd.org";
+
+/**
+ * Thrown by the URL builders when an identifier, cursor, query or offset is
+ * missing or malformed. The message never contains the rejected value.
+ */
+export class InvalidOpenwhydInputError extends Error {
+	constructor(field: string) {
+		super(`Invalid Openwhyd ${field}`);
+		this.name = "InvalidOpenwhydInputError";
+	}
+}
+
+function validId(value: string | undefined, field: string): string {
+	if (!isValidIdentifier(value)) {
+		throw new InvalidOpenwhydInputError(field);
+	}
+	return value;
+}
+
+function idSegment(value: string | undefined, field: string): string {
+	return encodeURIComponent(validId(value, field));
+}
+
+// Image URLs are built during render, so they never throw: whatever the input,
+// it stays a single encoded path segment on the Openwhyd origin.
+function imgSegment(value: string | undefined): string {
+	const encoded = encodeURIComponent(value ?? "");
+	// "." and ".." (also as %2E) would be collapsed as dot segments by URL.
+	return /^\.+$/.test(encoded) ? "unknown" : encoded;
+}
+
+function buildUrl(
+	segments: string[],
+	params: Record<string, string | number | undefined> = {},
+): string {
+	const url = new URL(OPENWHYD_ORIGIN);
+	url.pathname = `/${segments.join("/")}`;
+	const query = new URLSearchParams();
+	for (const [key, value] of Object.entries(params)) {
+		if (value !== undefined) query.set(key, String(value));
+	}
+	url.search = query.toString();
+	return url.toString();
+}
+
+function cursorParam(afterId: string | undefined) {
+	return afterId ? validId(afterId, "cursor") : undefined;
+}
 
 export function search(query: string | undefined) {
-	return `${BASE_URL}/search?q=${query}&format=json`;
+	if (!isValidSearchQuery(query)) {
+		throw new InvalidOpenwhydInputError("search query");
+	}
+	return buildUrl(["search"], { q: query, format: "json" });
 }
 
 export function apiPlaylist(
 	userId: string | undefined,
 	playlistId: string | undefined,
 ) {
-	return `${BASE_URL}/api/playlist/${userId}_${playlistId}`;
+	return buildUrl([
+		"api",
+		"playlist",
+		`${idSegment(userId, "user id")}_${idSegment(playlistId, "playlist id")}`,
+	]);
 }
 
 export function apiUser(userId: string | undefined) {
-	return `${BASE_URL}/api/user/${userId}?countPosts=true&countLikes=true`;
+	return buildUrl(["api", "user", idSegment(userId, "user id")], {
+		countPosts: "true",
+		countLikes: "true",
+	});
 }
 
 export function userListOfPlaylists(userId: string | undefined) {
-	return `${BASE_URL}/u/${userId}/playlists?format=json&limit=${MAX_PLAYLISTS}`;
+	return buildUrl(["u", idSegment(userId, "user id"), "playlists"], {
+		format: "json",
+		limit: MAX_PLAYLISTS,
+	});
 }
 
 export function userPlaylist(
@@ -32,61 +103,94 @@ export function userPlaylist(
 	playlistId: string | undefined,
 	afterId?: string,
 ) {
-	const base = `${BASE_URL}/u/${userId}/playlist/${playlistId}?format=json&limit=${MAX_FETCHED_ITEMS - 1}`;
-	return afterId ? `${base}&after=${afterId}` : base;
+	return buildUrl(
+		[
+			"u",
+			idSegment(userId, "user id"),
+			"playlist",
+			idSegment(playlistId, "playlist id"),
+		],
+		{
+			format: "json",
+			limit: MAX_FETCHED_ITEMS - 1,
+			after: cursorParam(afterId),
+		},
+	);
 }
 
 export function userImg(userId: string | undefined) {
-	return `${BASE_URL}/img/user/${userId}`;
+	return buildUrl(["img", "user", imgSegment(userId)]);
 }
 
 export function playlistImg(playlist_Id: string | undefined) {
-	return `${BASE_URL}/img/playlist/${playlist_Id}`;
+	return buildUrl(["img", "playlist", imgSegment(playlist_Id)]);
 }
 
 export function hotPlaylist(skip?: number) {
-	const base = `${BASE_URL}/hot?format=json&limit=${MAX_FETCHED_ITEMS}`;
-	return skip ? `${base}&skip=${skip}` : base;
+	if (skip !== undefined && !(Number.isSafeInteger(skip) && skip >= 0)) {
+		throw new InvalidOpenwhydInputError("offset");
+	}
+	return buildUrl(["hot"], {
+		format: "json",
+		limit: MAX_FETCHED_ITEMS,
+		skip: skip || undefined,
+	});
 }
 
 export function allPlaylist(afterId?: string) {
-	const base = `${BASE_URL}/all?format=json&limit=${MAX_FETCHED_ITEMS}`;
-	return afterId ? `${base}&after=${afterId}` : base;
+	return buildUrl(["all"], {
+		format: "json",
+		limit: MAX_FETCHED_ITEMS,
+		after: cursorParam(afterId),
+	});
 }
 
 export function userLikesPlaylist(
 	userId: string | undefined,
 	afterId?: string,
 ) {
-	const base = `${BASE_URL}/u/${userId}/likes?format=json`;
-	return afterId ? `${base}&after=${afterId}` : base;
+	return buildUrl(["u", idSegment(userId, "user id"), "likes"], {
+		format: "json",
+		after: cursorParam(afterId),
+	});
 }
 
 export function userAllPlaylist(userId: string | undefined, afterId?: string) {
-	const base = `${BASE_URL}/u/${userId}?format=json&limit=${MAX_FETCHED_ITEMS - 1}`;
-	return afterId ? `${base}&after=${afterId}` : base;
+	return buildUrl(["u", idSegment(userId, "user id")], {
+		format: "json",
+		limit: MAX_FETCHED_ITEMS - 1,
+		after: cursorParam(afterId),
+	});
 }
 
 export function userStreamPlaylist(
 	userId: string | undefined,
 	afterId?: string,
 ) {
-	const base = `${BASE_URL}/stream?id=${userId}&format=json&limit=${MAX_FETCHED_ITEMS}`;
-	return afterId ? `${base}&after=${afterId}` : base;
+	return buildUrl(["stream"], {
+		id: validId(userId, "user id"),
+		format: "json",
+		limit: MAX_FETCHED_ITEMS,
+		after: cursorParam(afterId),
+	});
+}
+
+/** Returns the built URL, or null when the input was rejected by a builder. */
+export function tryBuild(build: () => string): string | null {
+	try {
+		return build();
+	} catch (error) {
+		if (error instanceof InvalidOpenwhydInputError) return null;
+		throw error;
+	}
 }
 
 // ---------------------------------------------------------------------------
 // Typed fetch wrappers
-// Each function fetches from the Openwhyd API, checks the HTTP status, and
-// returns a typed result. They throw on non-200 responses.
+// Feed routes throw for unavailable global feeds so their loaders can show their
+// existing fallback. User and playlist lookups return null for unavailable or
+// malformed upstream data so route loaders can render an empty/not-found state.
 // ---------------------------------------------------------------------------
-
-type UserInfo = {
-	id: string;
-	name: string;
-	nbPosts: number;
-	nbLikes: number;
-};
 
 /**
  * Fetches the hot-tracks playlist page.
@@ -107,12 +211,17 @@ export async function fetchHotPlaylist(skip?: number): Promise<{
 }> {
 	const res = await fetch(hotPlaylist(skip));
 	if (!res.ok) throwErrorMessage("fetchHotPlaylist", res);
-	const data = (await res.json()) as { tracks?: Track[] };
-	const tracks = data?.tracks ?? [];
+	const data = (await res.json()) as unknown;
+	const rawTracks =
+		typeof data === "object" && data !== null && !Array.isArray(data)
+			? (data as { tracks?: unknown }).tracks
+			: undefined;
+	const tracks = normalizeTracks(rawTracks);
 	return {
 		tracks,
-		hasMore: Array.isArray(tracks) && tracks.length === MAX_FETCHED_ITEMS,
-		raw: data,
+		// Pagination follows the upstream page size, not the number of valid items.
+		hasMore: Array.isArray(rawTracks) && rawTracks.length === MAX_FETCHED_ITEMS,
+		raw: { tracks },
 	};
 }
 
@@ -125,68 +234,79 @@ export async function fetchAllPlaylist(afterId?: string): Promise<{
 }> {
 	const res = await fetch(allPlaylist(afterId));
 	if (!res.ok) throwErrorMessage("fetchAllPlaylist", res);
-	const tracks = (await res.json()) as Track[];
+	const data = (await res.json()) as unknown;
 	return {
-		tracks,
-		hasMore: Array.isArray(tracks) && tracks.length === MAX_FETCHED_ITEMS,
+		tracks: normalizeTracks(data),
+		hasMore: Array.isArray(data) && data.length === MAX_FETCHED_ITEMS,
 	};
 }
 
 /**
  * Fetches a specific user playlist by userId + playlistId.
- * Throws an error if the playlist is inaccessible (non-200 or redirect response).
+ * Returns null if the playlist is inaccessible or Openwhyd returns its
+ * non-JSON unavailable-playlist response.
  */
 export async function fetchUserPlaylist(
 	userId: string | undefined,
 	playlistId: string | undefined,
 	afterId?: string,
-): Promise<{ tracks: Track[]; hasMore: boolean }> {
-	const res = await fetch(userPlaylist(userId, playlistId, afterId));
-	if (!res.ok) throwErrorMessage("fetchUserPlaylist", res);
+): Promise<{ tracks: Track[]; hasMore: boolean } | null> {
+	const url = tryBuild(() => userPlaylist(userId, playlistId, afterId));
+	if (!url) return null;
+	const res = await fetch(url);
+	if (!res.ok) return null;
 	// Openwhyd responds with a non-JSON redirect page when a playlist is
 	// unavailable, rather than a 404 status.
 	const text = await res.text();
-	let tracks: Track[];
+	let data: unknown;
 	try {
-		tracks = JSON.parse(text) as Track[];
+		data = JSON.parse(text);
 	} catch {
-		throw new Error(`fetchUserPlaylist: JSON parsing has failed, ${res.url}`);
+		return null;
 	}
+	if (!Array.isArray(data)) return null;
 	return {
-		tracks,
-		hasMore: Array.isArray(tracks) && tracks.length === MAX_FETCHED_ITEMS,
+		tracks: normalizeTracks(data),
+		hasMore: data.length === MAX_FETCHED_ITEMS,
 	};
 }
 
 /**
  * Fetches the /api/playlist/:userId_:playlistId metadata endpoint.
- * Throws an error when the playlist does not exist (non-200).
+ * Returns null when the playlist does not exist or is unavailable.
  */
 export async function fetchApiPlaylist(
 	userId: string | undefined,
 	playlistId: string | undefined,
-): Promise<ApiPlaylist[]> {
-	const res = await fetch(apiPlaylist(userId, playlistId));
-	if (!res.ok) throwErrorMessage("fetchApiPlaylist", res);
-	return (await res.json()) as ApiPlaylist[];
+): Promise<ApiPlaylist[] | null> {
+	const url = tryBuild(() => apiPlaylist(userId, playlistId));
+	if (!url) return null;
+	const res = await fetch(url);
+	if (!res.ok) return null;
+	const data = await readJsonOrNull(res);
+	if (!Array.isArray(data)) return null;
+	const playlists = normalizeApiPlaylists(data);
+	return playlists.length > 0 ? playlists : null;
 }
 
 /**
  * Fetches user info from /api/user/:userId.
- * Throws an error when the user does not exist (non-200).
+ * Returns null when the user does not exist or is unavailable.
  */
 export async function fetchUserInfo(
 	userId: string | undefined,
-): Promise<UserInfo> {
-	const res = await fetch(apiUser(userId));
-	if (!res.ok) throwErrorMessage("fetchUserInfo", res);
-	return (await res.json()) as UserInfo;
+): Promise<UserInfo | null> {
+	const url = tryBuild(() => apiUser(userId));
+	if (!url) return null;
+	const res = await fetch(url);
+	if (!res.ok) return null;
+	return normalizeUserInfo(await readJsonOrNull(res));
 }
 
 /**
  * Fetches one of the three user special playlists (all / likes / stream).
  * Constructs and returns the typed `ApiPlaylist` descriptor together with tracks.
- * Throws an error if fetchUserInfo fails.
+ * Returns null when the user is unavailable.
  */
 export async function fetchUserSpecialPlaylist(
 	userId: string | undefined,
@@ -196,29 +316,30 @@ export async function fetchUserSpecialPlaylist(
 	playlistInfo: ApiPlaylist;
 	tracks: Track[];
 	hasMore: boolean;
-}> {
+} | null> {
 	const userInfo = await fetchUserInfo(userId);
+	if (!userInfo) return null;
 
-	let tracksRes: Response;
+	let tracksUrl: string | null;
 	let playlistIdConst: string;
 	let playlistName: string;
 	let nbTracks: number;
 	let hasMoreLimit: number;
 
 	if (type === "all") {
-		tracksRes = await fetch(userAllPlaylist(userId, afterId));
+		tracksUrl = tryBuild(() => userAllPlaylist(userId, afterId));
 		playlistIdConst = PlaylistsIDs.UserAll;
 		playlistName = PlaylistsNames.UserAll;
-		nbTracks = userInfo.nbPosts;
+		nbTracks = userInfo.nbPosts ?? -1;
 		hasMoreLimit = MAX_FETCHED_ITEMS;
 	} else if (type === "likes") {
-		tracksRes = await fetch(userLikesPlaylist(userId, afterId));
+		tracksUrl = tryBuild(() => userLikesPlaylist(userId, afterId));
 		playlistIdConst = PlaylistsIDs.UserLikes;
 		playlistName = PlaylistsNames.UserLikes;
-		nbTracks = userInfo.nbLikes;
+		nbTracks = userInfo.nbLikes ?? -1;
 		hasMoreLimit = MAX_FETCHED_LIKED_ITEMS;
 	} else {
-		tracksRes = await fetch(userStreamPlaylist(userId, afterId));
+		tracksUrl = tryBuild(() => userStreamPlaylist(userId, afterId));
 		playlistIdConst = PlaylistsIDs.UserStream;
 		playlistName = PlaylistsNames.UserStream;
 		nbTracks = -1;
@@ -234,26 +355,32 @@ export async function fetchUserSpecialPlaylist(
 		nbTracks,
 	};
 
-	if (!tracksRes.ok) {
+	// An invalid cursor is treated like an unavailable page.
+	const tracksRes = tracksUrl ? await fetch(tracksUrl) : null;
+	if (!tracksRes?.ok) {
 		return { playlistInfo, tracks: [], hasMore: false };
 	}
 
-	const tracks = (await tracksRes.json()) as Track[];
+	const data = await readJsonOrNull(tracksRes);
+	const tracks = normalizeTracks(data);
 	return {
 		playlistInfo,
 		tracks,
-		hasMore: Array.isArray(tracks) && tracks.length === hasMoreLimit,
+		hasMore: Array.isArray(data) && data.length === hasMoreLimit,
 	};
 }
 
 /**
  * Fetches the list of user playlists.
- * Throws an error when the user does not exist (non-200).
+ * Returns null when the user does not exist or is unavailable.
  */
 export async function fetchUserListOfPlaylists(
 	userId: string | undefined,
-): Promise<UserPlaylist[]> {
-	const res = await fetch(userListOfPlaylists(userId));
-	if (!res.ok) throwErrorMessage("fetchUserListOfPlaylists", res);
-	return (await res.json()) as UserPlaylist[];
+): Promise<UserPlaylist[] | null> {
+	const url = tryBuild(() => userListOfPlaylists(userId));
+	if (!url) return null;
+	const res = await fetch(url);
+	if (!res.ok) return null;
+	const data = await readJsonOrNull(res);
+	return Array.isArray(data) ? normalizeUserPlaylists(data) : null;
 }

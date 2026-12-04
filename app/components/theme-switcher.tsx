@@ -1,5 +1,14 @@
 export type Theme = "light" | "dark" | "system" | "dkviolet" | "sky";
 
+// Themes that may be written to `data-theme`. "system" means "no attribute".
+const ATTRIBUTE_THEMES = ["light", "dark", "dkviolet", "sky"] as const;
+
+function isAttributeTheme(
+	value: unknown,
+): value is (typeof ATTRIBUTE_THEMES)[number] {
+	return ATTRIBUTE_THEMES.some((theme) => theme === value);
+}
+
 /**
  * This component is used to set the theme based on the value at hydration time.
  * If no value is found, it will default to the user's system preference and
@@ -14,7 +23,10 @@ export function ThemeSwitcherSafeHTML({
 	const dataTheme =
 		typeof document === "undefined"
 			? undefined
-			: document.documentElement.getAttribute("data-theme") || undefined;
+			: (() => {
+					const attr = document.documentElement.getAttribute("data-theme");
+					return isAttributeTheme(attr) ? attr : undefined;
+				})();
 
 	return (
 		<html {...props} lang={lang} data-theme={dataTheme}>
@@ -39,7 +51,7 @@ export function ThemeSwitcherScript() {
 				__html: `
           (function() {
             var theme = localStorage.getItem("theme");
-            if (theme) {
+            if (${JSON.stringify(ATTRIBUTE_THEMES)}.indexOf(theme) !== -1) {
               document.documentElement.setAttribute("data-theme", theme);
             }
           })();
@@ -79,11 +91,5 @@ export function setTheme(theme: Theme | string) {
 }
 
 function validateTheme(theme: string | null): Theme {
-	return theme === "light" ||
-		theme === "dark" ||
-		theme === "system" ||
-		theme === "dkviolet" ||
-		theme === "sky"
-		? theme
-		: "system";
+	return theme === "system" || isAttributeTheme(theme) ? theme : "system";
 }

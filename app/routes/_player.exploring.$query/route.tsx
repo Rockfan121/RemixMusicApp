@@ -5,31 +5,37 @@ import CaptionedImage from "@/components/captioned-image";
 import { Separator } from "@/components/ui/separator";
 import { title } from "@/config.shared";
 import { imgUrl } from "@/helpers/apiplaylist-helpers";
+import { readJsonOrNull } from "@/helpers/safe-errors";
 import { timeout300 } from "@/helpers/timeouts";
-import { search, userImg } from "@/services/openwhyd";
+import { search, tryBuild, userImg } from "@/services/openwhyd";
+import { normalizeSearchResponse } from "@/services/openwhyd-validation";
 import type {
 	SearchedPlaylist,
 	SearchedUser,
+	SearchResult,
 	Track,
 } from "@/types/openwhyd-types";
 
 const PAGE_TITLE = "Search";
 
+type SearchResponse = { results?: SearchResult };
+
 export const loader = async ({ params }: LoaderFunctionArgs) => {
 	await new Promise(timeout300);
 
 	const QUERY = params.query;
-	const search_res = await fetch(search(QUERY));
+	const searchUrl = tryBuild(() => search(QUERY));
+	const search_res = searchUrl ? await fetch(searchUrl) : null;
 
-	if (search_res.status !== 200) {
+	if (search_res?.status !== 200) {
 		return {
-			response: {},
+			response: {} as SearchResponse,
 			query: QUERY,
 		};
 	}
 
 	return {
-		response: await search_res.json(),
+		response: normalizeSearchResponse(await readJsonOrNull(search_res)) ?? {},
 		query: QUERY,
 	};
 };

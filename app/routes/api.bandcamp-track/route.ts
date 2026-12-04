@@ -1,5 +1,6 @@
 import bcFetch from "bandcamp-fetch";
 import type { LoaderFunctionArgs } from "react-router";
+import { upstreamErrorResponse } from "@/helpers/safe-errors";
 import { timeout500 } from "@/helpers/timeouts";
 
 export async function loader({ request }: LoaderFunctionArgs) {
@@ -38,10 +39,10 @@ export async function loader({ request }: LoaderFunctionArgs) {
 			{ headers: { "Cache-Control": "public, max-age=3600" } },
 		);
 	} catch (err) {
-		const message = err instanceof Error ? err.message : "Unknown error";
-		return Response.json(
-			{ error: message },
-			{ status: 500, headers: { "Cache-Control": "no-store" } },
+		return upstreamErrorResponse(
+			"api.bandcamp-track",
+			err,
+			"Unable to fetch track metadata",
 		);
 	}
 }
